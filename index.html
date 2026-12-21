@@ -212,6 +212,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
 #arpStrings button { flex:1 0 44px; }
 #arpPower { width:100%; margin-bottom:12px; }
 #arp-dir button { font-size:19px; }
+#arp-dir button[data-value="4"] { font-size:12px; }
 #arp-pattern { margin-bottom:0; font-size:12px; }
 #arp-pattern button { flex:auto; }
 
@@ -234,12 +235,12 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
 </style>
 </head>
 <body>
-  <main id="stage" aria-label="Воздушная гитара">
+  <main id="stage" aria-label="Воздушная гитара" data-aria-en="Air guitar">
     <video id="cameraVideo" autoplay muted playsinline></video>
     <canvas id="scene" aria-hidden="true"></canvas>
 
     <div id="stretchGuide" class="stretch-guide" hidden>
-      Натяни струну пальцами
+      <span data-en="Stretch the string with your fingers">Натяни струну пальцами</span>
       <svg viewBox="0 0 220 54" aria-hidden="true" fill="none" stroke="currentColor"
            stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
         <line x1="34" y1="30" x2="186" y2="30" stroke="#00edf5"/>
@@ -248,7 +249,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
       </svg>
     </div>
     <div id="startScreen" class="start-screen">
-      <svg class="pinch-hint" viewBox="0 -12 220 66" role="img" aria-label="Strings — зажмите струну двумя руками">
+      <svg class="pinch-hint" viewBox="0 -12 220 66" role="img" aria-label="Strings — зажмите струну двумя руками" data-aria-en="Strings — pinch the string with both hands">
         <g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
           <g id="pinch">
             <path d="M10 29 23 23 33.5 25C37 25.7 37 29.5 34 30L23 29 14 32.5 17 37.5 23 40 29 36.5 31 32Q32 30 34 30C36.5 30 37.1 32 36.2 34.3L34 40 28 47Q24.5 51 18 50L12 49Q9 48.5 7.8 45L4 35 9 21 19 7C21 4.1 25 6.7 23 10L14.9 22.8 14 27.154"/>
@@ -259,7 +260,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
         </g>
         <text x="109" y="14" text-anchor="middle" fill="currentColor">Strings</text>
       </svg>
-      <button id="cameraStart" class="camera-start" type="button" aria-label="Включить камеру">
+      <button id="cameraStart" class="camera-start" type="button" aria-label="Включить камеру" data-aria-en="Turn on camera">
       <svg class="camera-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
         <rect x="3" y="6" width="13" height="12" rx="3" stroke="currentColor" stroke-width="1.7"/>
         <path d="m16 10 5-3v10l-5-3" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
@@ -271,7 +272,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
 
     <div class="controls">
       <div class="control erase-control">
-        <button id="erase" class="icon-button" type="button" aria-label="Очистить все струны">
+        <button id="erase" class="icon-button" type="button" aria-label="Очистить все струны" data-aria-en="Clear all strings">
           <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
             <path d="m5.2 10.8 7.1-7.1a2.4 2.4 0 0 1 3.4 0l5.6 5.6a2.4 2.4 0 0 1 0 3.4l-5.6 5.6Z" fill="currentColor" fill-opacity=".22"/>
             <path d="m7 21-4.3-4.3a2.4 2.4 0 0 1 0-3.4l9.6-9.6a2.4 2.4 0 0 1 3.4 0l5.6 5.6a2.4 2.4 0 0 1 0 3.4L13 21H7Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
@@ -280,21 +281,21 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
         </button>
       </div>
       <div class="control">
-        <button id="arpToggle" class="icon-button" type="button" aria-label="Арпеджиатор" aria-expanded="false" aria-controls="arpPanel">
+        <button id="arpToggle" class="icon-button" type="button" aria-label="Арпеджиатор" data-aria-en="Arpeggiator" aria-expanded="false" aria-controls="arpPanel">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 19h4m-1-5h4m0-5h4m0-5h4m-2 10h4m-1 5h2"/></svg>
         </button>
         <div id="arpPanel" class="panel arp-panel" hidden>
           <div id="arpStrings"></div>
           <button type="button" id="arpPower"></button>
-          <div class="sound-row"><label for="tempo">Темп</label><span id="bpm"></span><input id="tempo" type="range" min="60" max="180" value="108"></div>
-          <div>Направление</div><div id="arp-dir"></div>
-          <div>Шаг</div><div id="arp-rate"></div>
-          <div>Октавы</div><div id="arp-oct"></div>
-          <div>Ноты</div><div id="arp-pattern"></div>
+          <div class="sound-row"><label for="tempo" data-en="Tempo">Темп</label><span id="bpm"></span><input id="tempo" type="range" min="60" max="180" value="108"></div>
+          <div data-en="Direction">Направление</div><div id="arp-dir"></div>
+          <div data-en="Rate">Шаг</div><div id="arp-rate"></div>
+          <div data-en="Octaves">Октавы</div><div id="arp-oct"></div>
+          <div data-en="Notes">Ноты</div><div id="arp-pattern"></div>
         </div>
       </div>
       <div class="control">
-        <button id="scaleToggle" class="icon-button" type="button" aria-label="Настроить лад" aria-expanded="false" aria-controls="scalePanel">
+        <button id="scaleToggle" class="icon-button" type="button" aria-label="Настроить лад" data-aria-en="Choose scale" aria-expanded="false" aria-controls="scalePanel">
           <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
             <path d="M3 8h18M3 12h18M3 16h18" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
             <path d="M9 15V5l9-2v10" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
@@ -302,16 +303,16 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
             <ellipse cx="15.8" cy="14" rx="2.7" ry="1.8" fill="currentColor" transform="rotate(-18 15.8 14)"/>
           </svg>
         </button>
-        <div id="scalePanel" class="panel scale-panel" role="group" aria-label="Настройка лада" hidden>
-          <div id="roots" class="roots" role="group" aria-label="Тоника"></div>
-          <div class="shift-row"><span id="shiftLabel">Октавы</span>
+        <div id="scalePanel" class="panel scale-panel" role="group" aria-label="Настройка лада" data-aria-en="Scale settings" hidden>
+          <div id="roots" class="roots" role="group" aria-label="Тоника" data-aria-en="Root note"></div>
+          <div class="shift-row"><span id="shiftLabel" data-en="Octaves">Октавы</span>
             <div id="shift" role="group" aria-labelledby="shiftLabel"></div>
           </div>
-          <div id="modes" class="modes" role="group" aria-label="Лад"></div>
+          <div id="modes" class="modes" role="group" aria-label="Лад" data-aria-en="Scale"></div>
         </div>
       </div>
       <div class="control">
-        <button id="volumeToggle" class="icon-button" type="button" aria-label="Настроить звук" aria-expanded="false" aria-controls="volumePanel">
+        <button id="volumeToggle" class="icon-button" type="button" aria-label="Настроить звук" data-aria-en="Adjust sound" aria-expanded="false" aria-controls="volumePanel">
           <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
             <path d="M3 9h4l5-4v14l-5-4H3z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
             <path class="sound-waves" d="M15 8a6 6 0 0 1 0 8m2-11a10 10 0 0 1 0 14" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
@@ -320,23 +321,23 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
         </button>
         <div id="volumePanel" class="panel volume-panel" hidden>
           <div class="sound-row">
-            <label for="volume">Громкость</label><span></span>
+            <label for="volume" data-en="Volume">Громкость</label><span></span>
             <input id="volume" type="range" min="0" max="100" value="65">
           </div>
           <div class="sound-row">
-            <label for="tone">Фильтр</label><span>Низкие / Высокие</span>
+            <label for="tone" data-en="Filter">Фильтр</label><span data-en="Low / High">Низкие / Высокие</span>
             <input id="tone" type="range" min="0" max="100" value="50">
           </div>
           <div class="sound-row">
-            <label for="drive">Дисторшн</label><span>Dry / Wet</span>
+            <label for="drive" data-en="Distortion">Дисторшн</label><span>Dry / Wet</span>
             <input id="drive" type="range" min="0" max="100" value="0">
           </div>
           <div class="sound-row">
-            <label for="echo">Дилей</label><span>Dry / Wet</span>
+            <label for="echo" data-en="Delay">Дилей</label><span>Dry / Wet</span>
             <input id="echo" type="range" min="0" max="100" value="0">
           </div>
           <div class="sound-row">
-            <label for="room">Реверберация</label><span>Dry / Wet</span>
+            <label for="room" data-en="Reverb">Реверберация</label><span>Dry / Wet</span>
             <input id="room" type="range" min="0" max="100" value="12">
           </div>
         </div>
@@ -349,6 +350,14 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
 (() => {
   "use strict";
 
+  const isRussian = /^ru(?:-|$)/i.test(navigator.language || navigator.languages?.[0] || "");
+  const tr = (ru, en) => isRussian ? ru : en;
+  document.documentElement.lang = tr("ru", "en");
+  if (!isRussian) {
+    for (const el of document.querySelectorAll("[data-en]")) el.textContent = el.dataset.en;
+    for (const el of document.querySelectorAll("[data-aria-en]")) el.setAttribute("aria-label", el.dataset.ariaEn);
+  }
+
   const $ = id => document.getElementById(id);
   const stage = $("stage"), video = $("cameraVideo"), canvas = $("scene");
   const ctx = canvas.getContext("2d"), start = $("cameraStart");
@@ -356,12 +365,13 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
   let triedStretch = false;
   const startScreen = $("startScreen");
   const airCursor = $("airCursor");
-  const noteNames = ["до", "до диез", "ре", "ми бемоль", "ми", "фа", "фа диез", "соль", "ля бемоль", "ля", "си бемоль", "си"];
+  const noteNames = isRussian ? ["до", "до диез", "ре", "ми бемоль", "ми", "фа", "фа диез", "соль", "ля бемоль", "ля", "си бемоль", "си"] :
+    ["C", "C sharp", "D", "D sharp", "E", "F", "F sharp", "G", "G sharp", "A", "A sharp", "B"];
   const modes = [
-    {name:"Мажор", notes:[0,2,4,5,7,9,11]},
-    {name:"Минор", notes:[0,2,3,5,7,8,10]},
-    {name:"Мажорная пентатоника", notes:[0,2,4,7,9]},
-    {name:"Минорная пентатоника", notes:[0,3,5,7,10]}
+    {name:tr("Мажор", "Major"), notes:[0,2,4,5,7,9,11]},
+    {name:tr("Минор", "Minor"), notes:[0,2,3,5,7,8,10]},
+    {name:tr("Мажорная пентатоника", "Major pentatonic"), notes:[0,2,4,7,9]},
+    {name:tr("Минорная пентатоника", "Minor pentatonic"), notes:[0,3,5,7,10]}
   ];
   const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
   const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -474,7 +484,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
     panel(null);
     silenceVoices();
     saveSession();
-    status("Все струны удалены.");
+    status(tr("Все струны удалены.", "All strings cleared."));
   }
   function silenceVoices() {
     if (audio) {
@@ -680,10 +690,10 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
   }
   const defaults = {dir:0, rate:8, oct:1, pattern:0};
   const arpOptions = {
-    dir:[[0,"↑","Вверх"],[1,"↓","Вниз"],[2,"↕","Вверх-вниз"],[3,"⇄","От краёв к центру"],[4,"Случ.","Случайно"]],
+    dir:[[0,"↑",tr("Вверх", "Up")],[1,"↓",tr("Вниз", "Down")],[2,"↕",tr("Вверх-вниз", "Up and down")],[3,"⇄",tr("От краёв к центру", "Outside in")],[4,tr("Случ.", "Rand."),tr("Случайно", "Random")]],
     rate:[[4,"1/4"],[8,"1/8"],[16,"1/16"]],
     oct:[[1,"1"],[2,"2"],[3,"3"]],
-    pattern:[[0,"Трезвучие"],[1,"Септаккорд"],[2,"Гамма"]]
+    pattern:[[0,tr("Трезвучие", "Triad")],[1,tr("Септаккорд", "Seventh chord")],[2,tr("Гамма", "Scale")]]
   };
   let selected = null, beat = 0, nextBeat = 0;
   function arpConfig(data) {
@@ -729,7 +739,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
       b.setAttribute("aria-pressed",String(s===selected));
     });
     $("arpPower").disabled=!selected;
-    $("arpPower").textContent=selected ? (config.on?"Остановить":"Запустить") : "Зажмите середину струны";
+    $("arpPower").textContent=selected ? (config.on?tr("Остановить", "Stop"):tr("Запустить", "Start")) : tr("Зажмите середину струны", "Pinch and hold the middle of a string");
     $("arpPower").setAttribute("aria-pressed",String(!!config.on));
     for (const key of Object.keys(arpOptions))
       for(const b of $("arp-"+key).children) b.setAttribute("aria-pressed",String(+b.dataset.value===config[key]));
@@ -1006,7 +1016,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
     cameraState = "off"; stage.classList.remove("camera-on");
     stretchGuide.hidden = true;
     startScreen.hidden = false; start.hidden = false; start.classList.remove("loading");
-    start.setAttribute("aria-label", "Включить камеру");
+    start.setAttribute("aria-label", tr("Включить камеру", "Turn on camera"));
     resetTracking();
   }
   async function startCamera() {
@@ -1015,14 +1025,14 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
     start.classList.remove("error");
     if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
       start.classList.add("error");
-      status("Для камеры нужен HTTPS или localhost.");
+      status(tr("Для камеры нужен HTTPS или localhost.", "Camera access requires HTTPS or localhost."));
       return;
     }
     unlockAudio();
     const run = ++cameraRun;
     cameraState = "loading"; start.classList.add("loading");
-    start.setAttribute("aria-label", "Отменить подключение камеры");
-    status("Подключаем камеру.");
+    start.setAttribute("aria-label", tr("Отменить подключение камеры", "Cancel camera setup"));
+    status(tr("Подключаем камеру.", "Connecting to camera."));
     try {
       const acquired = await navigator.mediaDevices.getUserMedia({
         audio:false, video:{facingMode:"user",width:{ideal:1280},height:{ideal:720},frameRate:{ideal:30}}
@@ -1037,7 +1047,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
             resumeCamera = true;
             saveSession();
             if (!document.hidden) resumeSession();
-          } else { saveSession(); status("Камера отключена."); }
+          } else { saveSession(); status(tr("Камера отключена.", "Camera disconnected.")); }
         };
       }
       video.srcObject = stream;
@@ -1050,13 +1060,13 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
       cameraState = "on"; startScreen.hidden = true; start.classList.remove("loading");
       saveSession();
       stretchGuide.hidden = triedStretch || strings.length > 0;
-      status("Камера включена.");
+      status(tr("Камера включена.", "Camera is on."));
     } catch (e) {
       if (run !== cameraRun) return;
       stopCamera(); start.classList.add("error");
       saveSession();
-      status(e.name === "NotAllowedError" ? "Разрешите доступ к камере в браузере." :
-        e.name === "NotFoundError" ? "Камера не найдена." : "Не удалось загрузить модель или включить камеру.");
+      status(e.name === "NotAllowedError" ? tr("Разрешите доступ к камере в браузере.", "Allow camera access in your browser.") :
+        e.name === "NotFoundError" ? tr("Камера не найдена.", "No camera found.") : tr("Не удалось загрузить модель или включить камеру.", "Could not load hand tracking or start the camera."));
     }
   }
   start.addEventListener("click", startCamera);
@@ -1202,7 +1212,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
         video.currentTime === lastVideoTime || now-lastDetection < 32) return;
     lastVideoTime = video.currentTime; lastDetection = now;
     try { updateHands(tracker.detectForVideo(video,performance.now()),now); }
-    catch (_) { stopCamera(); start.classList.add("error"); status("Отслеживание рук остановилось."); }
+    catch (_) { stopCamera(); start.classList.add("error"); status(tr("Отслеживание рук остановилось.", "Hand tracking stopped.")); }
   }
 
   function resize() {
