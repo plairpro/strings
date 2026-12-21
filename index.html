@@ -69,6 +69,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
   display: grid; place-items: center;
 }
 .icon-button svg { width: 23px; height: 23px; }
+.icon-button:active { color: #00f5ff; border-color: #00f5ff; }
 .icon-button[aria-expanded="true"] { border-color: #00f5ff; color: #00f5ff; }
 #volumeToggle.muted .sound-waves { display: none; }
 #volumeToggle.muted .mute-mark { display: block; }
@@ -137,6 +138,14 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
 
     <div class="controls">
       <div class="control">
+        <button id="erase" class="icon-button" type="button" aria-label="Очистить все струны">
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="m4.5 13.5 8.7-9a2 2 0 0 1 2.8 0l4 3.8a2 2 0 0 1 0 2.8l-7.7 8H10l-5.5-2.8a2 2 0 0 1 0-2.8Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+            <path d="m8.6 9.3 7 6.7M10 19.1h10.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+          </svg>
+        </button>
+      </div>
+      <div class="control">
         <button id="scaleToggle" class="icon-button" type="button" aria-label="Настроить лад" aria-expanded="false" aria-controls="scalePanel">
           <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
             <path d="M3 8h18M3 12h18M3 16h18" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
@@ -204,6 +213,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
   let hands = new Map(), pinchLocked = false, missingSince = 0;
   let lastVideoTime = -1, lastDetection = 0, lastFrame = 0, audio = null;
   let openPanel = null;
+  const voices = new Set();
   const pixels = p => ({x:p.x * width, y:p.y * height});
   const normalized = p => ({x:clamp(p.x / width, 0, 1), y:clamp(p.y / height, 0, 1)});
   function lengthAtCreation(a, b) {
@@ -238,6 +248,20 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
   for (const name of ["scale", "volume"]) {
     $(name + "Toggle").addEventListener("click", () => panel(openPanel === name ? null : name));
   }
+  function clearStrings() {
+    strings = []; sparks = []; draft = null; stringSerial = 0; missingSince = 0;
+    panel(null);
+    if (audio) {
+      const now = audio.ac.currentTime;
+      for (const {source, gain} of voices) {
+        gain.gain.cancelScheduledValues(now);
+        gain.gain.setTargetAtTime(0, now, .012);
+        try { source.stop(now + .06); } catch (_) {}
+      }
+    }
+    status("Все струны удалены.");
+  }
+  $("erase").addEventListener("click", clearStrings);
   document.addEventListener("pointerdown", e => {
     if (openPanel && !e.target.closest(".control")) panel(null);
   });
@@ -355,7 +379,9 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
     gain.gain.setValueAtTime(0, now);
     gain.gain.linearRampToValueAtTime(.62 * strength, now+.003);
     source.connect(gain); gain.connect(audio.master); gain.connect(audio.reverb);
-    source.onended = () => { source.disconnect(); gain.disconnect(); };
+    const voice = {source, gain};
+    voices.add(voice);
+    source.onended = () => { voices.delete(voice); source.disconnect(); gain.disconnect(); };
     source.start(now);
   }
   function emit(p, strength, color) {
