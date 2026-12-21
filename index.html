@@ -73,6 +73,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
   animation: spin .9s linear infinite;
 }
 @keyframes spin { to { transform: rotate(360deg); } }
+.start-screen:not([hidden]) ~ .controls { display: none; }
 .controls {
   position: absolute;
   top: max(14px, env(safe-area-inset-top));
