@@ -119,17 +119,17 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
   color: #d8d5cf;
   border-radius: 7px;
 }
-.root-option { position: absolute; top: 0; padding: 0; }
+.root-option { position: absolute; top: 0; padding: 0 0 5px; display: grid; align-items: end; font: 600 12px system-ui; color: #201f1e; }
 .root-option.white-key {
   width: 14.2857%; height: 65px; z-index: 0;
   background: #d6d1c6; border: 1px solid #67635d; border-radius: 0 0 4px 4px;
 }
 .root-option.black-key {
-  width: 8.8571%; height: 39px; z-index: 1;
+  width: 8.8571%; height: 39px; z-index: 1; color: #eeeae2; font-size: 10px;
   background: #292826; border: 1px solid #111; border-radius: 0 0 4px 4px;
 }
 .root-option.white-key[aria-pressed="true"], .root-option.black-key[aria-pressed="true"] {
-  background: #00e9ef; border-color: #7affff;
+  color: #10191a; background: #00e9ef; border-color: #7affff;
 }
 .mode-option[aria-pressed="true"] {
   border-color: #00f5ff;
@@ -137,9 +137,18 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
   color: #a7ffff;
 }
 .modes { display: grid; gap: 5px; margin-top: 12px; }
-.mode-option { padding: 9px 8px; display: grid; grid-template-columns: repeat(12, 1fr); gap: 3px; }
-.mode-option span { width: 100%; aspect-ratio: 1; border-radius: 50%; background: #55524e; }
+.mode-option {
+  display: grid; align-items: center; padding: 6px 9px;
+  min-height: 43px; grid-template-columns: minmax(0, 1fr) repeat(12, 8px); gap: 3px;
+}
+.mode-label { font: 500 13px/1.15 system-ui; text-align: left; }
+.mode-option span:not(.mode-label) { height: 8px; border-radius: 50%; background: #55524e; }
 .mode-option span.in-scale { background: #00f5ff; }
+.scale-panel { max-height: calc(100dvh - 88px); overflow-y: auto; }
+@media (max-width: 339px) {
+  .mode-option { grid-template-columns: minmax(0, 1fr) repeat(12, 6px); gap: 2px; }
+  .mode-option span:not(.mode-label) { height: 6px; }
+}
 .volume-panel { width: min(200px, calc(100vw - 28px)); padding: 13px; }
 #volume { display: block; width: 100%; height: 28px; margin: 0; accent-color: #00f5ff; cursor: pointer; }
 .sr-only {
@@ -384,6 +393,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
     const button = document.createElement("button");
     button.type = "button"; button.className = "root-option"; button.dataset.index = i;
     button.setAttribute("aria-label", name);
+    button.textContent = pitchNames[i];
     if (i in blackKeys) {
       button.classList.add("black-key");
       button.style.left = ((blackKeys[i]-.31)/7*100) + "%";
@@ -400,6 +410,9 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
     const button = document.createElement("button");
     button.type = "button"; button.className = "mode-option"; button.dataset.index = i;
     button.setAttribute("aria-label", m.name);
+    const label = document.createElement("span");
+    label.className = "mode-label"; label.textContent = m.name;
+    button.append(label);
     for (let n = 0; n < 12; n++) {
       const dot = document.createElement("span");
       dot.setAttribute("aria-hidden", "true");
