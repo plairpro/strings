@@ -141,6 +141,11 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
   background: rgba(0, 245, 255, .13);
   color: #a7ffff;
 }
+.shift-row { display: flex; align-items: center; gap: 9px; margin-top: 12px; font: 500 13px system-ui; }
+#shift { flex: 1; display: grid; grid-template-columns: repeat(5,1fr); gap: 4px; }
+#shift button { min-width: 0; height: 38px; padding: 0; border-radius: 7px; color: #eeeae2;
+  background: rgba(255,255,255,.035); border: 1px solid rgba(255,255,255,.12); }
+#shift button[aria-pressed="true"] { border-color: #00f5ff; background: rgba(0,245,255,.13); color: #a7ffff; }
 .modes { display: grid; gap: 5px; margin-top: 12px; }
 .mode-option {
   display: grid; align-items: center; padding: 6px 9px;
@@ -218,6 +223,9 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
         </button>
         <div id="scalePanel" class="panel scale-panel" role="group" aria-label="Настройка лада" hidden>
           <div id="roots" class="roots" role="group" aria-label="Тоника"></div>
+          <div class="shift-row"><span id="shiftLabel">Полутоны</span>
+            <div id="shift" role="group" aria-labelledby="shiftLabel"></div>
+          </div>
           <div id="modes" class="modes" role="group" aria-label="Лад"></div>
         </div>
       </div>
@@ -281,12 +289,13 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
   let stringSerial = 0;
   const nextColor = () => neon[stringSerial % neon.length];
   const controls = ["volume","room","tone","drive","echo"];
-  let settings = {root:2, mode:3, volume:65, room:12, tone:50, drive:0, echo:0};
+  let settings = {shift:0, root:2, mode:3, volume:65, room:12, tone:50, drive:0, echo:0};
   try {
     const saved = JSON.parse(localStorage.getItem("efir-settings") || "null");
     if (saved && Number.isInteger(saved.root) && saved.root >= 0 && saved.root < 12 &&
         Number.isInteger(saved.mode) && saved.mode >= 0 && saved.mode < modes.length &&
         Number.isFinite(saved.volume)) {
+      if (Number.isInteger(saved.shift) && Math.abs(saved.shift) <= 2) settings.shift = saved.shift;
       settings.root = saved.root; settings.mode = saved.mode;
       for (const key of controls) if (Number.isFinite(saved[key])) settings[key] = clamp(saved[key],0,100);
     }
@@ -356,7 +365,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
       }
     }
     const nearest = steps.reduce((best, n) => Math.abs(n-target) < Math.abs(best-target) ? n : best, 0);
-    return 48 + settings.root + nearest;
+    return 48 + settings.root + nearest + settings.shift;
   }
   function retune() { for (const s of strings) s.midi = noteFor(s.length); }
 
@@ -404,7 +413,20 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
       $(previous + "Toggle").focus();
     }
   });
+  for (const step of [-2,-1,0,1,2]) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.dataset.step = step;
+    button.textContent = step > 0 ? "+" + step : String(step).replace("-", "−");
+    button.addEventListener("click", () => {
+      settings.shift = step; retune(); updateOptions(); saveSettings();
+    });
+    $("shift").append(button);
+  }
   function updateOptions() {
+    for (const button of $("shift").children) {
+      button.setAttribute("aria-pressed", String(Number(button.dataset.step) === settings.shift));
+    }
     for (const button of $("roots").children) {
       button.setAttribute("aria-pressed", String(Number(button.dataset.index) === settings.root));
     }
