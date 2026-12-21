@@ -500,26 +500,26 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
     shaper.oversample = "2x";
     input.connect(shaper);
     const distorted = blend(input,shaper,"drive",.19);
+    const echoReturn = ac.createGain(), roomReturn = ac.createGain();
+    const delayed = blend(distorted,echoReturn,"echo");
+    const reverberated = blend(delayed,roomReturn,"room");
     const low = ac.createBiquadFilter(), high = ac.createBiquadFilter();
     low.type = "lowpass"; high.type = "highpass";
     low.Q.value = high.Q.value = -3;
-    distorted.connect(low); distorted.connect(high);
+    reverberated.connect(low); reverberated.connect(high);
     const filtered = ac.createGain(), lowMix = ac.createGain(), highMix = ac.createGain();
     low.connect(lowMix); high.connect(highMix);
     lowMix.connect(filtered); highMix.connect(filtered);
-    const tone = blend(distorted,filtered,"tone");
-    const echoReturn = ac.createGain(), roomReturn = ac.createGain();
-    const delayed = blend(tone,echoReturn,"echo");
-    blend(delayed,roomReturn,"room").connect(master);
+    blend(reverberated,filtered,"tone").connect(master);
     let delay, feedback, room;
     function resetTails() {
       if (delay) {
-        tone.disconnect(delay); delay.disconnect(); feedback.disconnect();
+        distorted.disconnect(delay); delay.disconnect(); feedback.disconnect();
         delayed.disconnect(room); room.disconnect();
       }
       delay = ac.createDelay(1); delay.delayTime.value = .32;
       feedback = ac.createGain(); feedback.gain.value = .34;
-      tone.connect(delay); delay.connect(feedback); feedback.connect(delay); delay.connect(echoReturn);
+      distorted.connect(delay); delay.connect(feedback); feedback.connect(delay); delay.connect(echoReturn);
       room = ac.createConvolver(); room.buffer = impulse;
       delayed.connect(room); room.connect(roomReturn);
     }
