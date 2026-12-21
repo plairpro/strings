@@ -30,10 +30,18 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
 }
-.camera-start {
+.start-screen {
   position: absolute;
   top: 50%; left: 50%;
   transform: translate(-50%, -50%);
+  display: grid; justify-items: center; gap: 16px;
+}
+.pinch-hint {
+  width: 92px; height: 83px;
+  color: #d7d4ce;
+}
+.hint-string { filter: drop-shadow(0 0 4px #00f5ff); }
+.camera-start {
   width: 66px; height: 66px;
   border-radius: 50%;
   display: grid; place-items: center;
@@ -70,6 +78,21 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
 }
 .icon-button svg { width: 23px; height: 23px; }
 .icon-button:active { color: #00f5ff; border-color: #00f5ff; }
+.air-hover { outline: 1px solid #00f5ff; outline-offset: 2px; }
+.air-cursor {
+  position: fixed; z-index: 3; pointer-events: none;
+  width: 30px; height: 30px; border-radius: 50%;
+  transform: translate(-50%, -50%);
+  background: conic-gradient(#00f5ff var(--progress, 0%), rgba(0,245,255,.25) 0);
+  box-shadow: 0 0 9px rgba(0,245,255,.45);
+}
+.air-cursor::before {
+  content: ""; position: absolute; inset: 3px; border-radius: 50%;
+  background: rgba(15, 15, 25, .75);
+}
+.air-cursor::after {
+  content: ""; position: absolute; inset: 12px; border-radius: 50%; background: #00f5ff;
+}
 .icon-button[aria-expanded="true"] { border-color: #00f5ff; color: #00f5ff; }
 #volumeToggle.muted .sound-waves { display: none; }
 #volumeToggle.muted .mute-mark { display: block; }
@@ -111,7 +134,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
 .mode-option span { width: 100%; aspect-ratio: 1; border-radius: 50%; background: #55524e; }
 .mode-option span.in-scale { background: #00f5ff; }
 .volume-panel { width: min(200px, calc(100vw - 28px)); padding: 13px; }
-#volume { display: block; width: 100%; margin: 0; accent-color: #00f5ff; cursor: pointer; }
+#volume { display: block; width: 100%; height: 28px; margin: 0; accent-color: #00f5ff; cursor: pointer; }
 .sr-only {
   position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
   overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
@@ -127,21 +150,31 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
     <video id="cameraVideo" autoplay muted playsinline></video>
     <canvas id="scene" aria-hidden="true"></canvas>
 
-    <button id="cameraStart" class="camera-start" type="button" aria-label="Включить камеру">
+    <div id="startScreen" class="start-screen">
+      <svg class="pinch-hint" viewBox="0 0 100 90" fill="none" aria-hidden="true">
+        <path class="hint-string" d="M76 4v27m0 22v31" stroke="#00f5ff" stroke-width="1.8" stroke-linecap="round"/>
+        <path d="M23 80 18 61q-6-12 1-23l10-13q5-6 11-3l8-7q6-5 12 1l16 16q5 5 1 9-4 4-9 0L54 30q-5-3-9 3l-5 9q-3 6 2 11l8 7 15-13q6-5 10-1 5 4 0 9L59 71q-6 6-14 9"
+          stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="m29 28 8 8m-14-1 8 9" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+        <circle cx="76" cy="44" r="2" fill="#ff25ce"/>
+      </svg>
+      <button id="cameraStart" class="camera-start" type="button" aria-label="Включить камеру">
       <svg class="camera-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
         <rect x="3" y="6" width="13" height="12" rx="3" stroke="currentColor" stroke-width="1.7"/>
         <path d="m16 10 5-3v10l-5-3" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
         <path class="error-mark" d="M3 3l18 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
       </svg>
       <span class="loading-ring" aria-hidden="true"></span>
-    </button>
+      </button>
+    </div>
 
     <div class="controls">
       <div class="control">
         <button id="erase" class="icon-button" type="button" aria-label="Очистить все струны">
           <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
-            <path d="m4.5 13.5 8.7-9a2 2 0 0 1 2.8 0l4 3.8a2 2 0 0 1 0 2.8l-7.7 8H10l-5.5-2.8a2 2 0 0 1 0-2.8Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
-            <path d="m8.6 9.3 7 6.7M10 19.1h10.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+            <path d="m5.2 10.8 7.1-7.1a2.4 2.4 0 0 1 3.4 0l5.6 5.6a2.4 2.4 0 0 1 0 3.4l-5.6 5.6Z" fill="currentColor" fill-opacity=".22"/>
+            <path d="m7 21-4.3-4.3a2.4 2.4 0 0 1 0-3.4l9.6-9.6a2.4 2.4 0 0 1 3.4 0l5.6 5.6a2.4 2.4 0 0 1 0 3.4L13 21H7Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+            <path d="m5.2 10.8 10.5 7.5M13 21h8" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
           </svg>
         </button>
       </div>
@@ -172,6 +205,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
         </div>
       </div>
     </div>
+    <div id="airCursor" class="air-cursor" aria-hidden="true" hidden></div>
     <div id="status" class="sr-only" role="status" aria-live="polite"></div>
   </main>
   <script>
@@ -181,6 +215,8 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
   const $ = id => document.getElementById(id);
   const stage = $("stage"), video = $("cameraVideo"), canvas = $("scene");
   const ctx = canvas.getContext("2d"), start = $("cameraStart");
+  const startScreen = $("startScreen");
+  const airCursor = $("airCursor");
   const noteNames = ["до", "до диез", "ре", "ми бемоль", "ми", "фа", "фа диез", "соль", "ля бемоль", "ля", "си бемоль", "си"];
   const modes = [
     {name:"Мажор", notes:[0,2,4,5,7,9,11]},
@@ -192,6 +228,8 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
   const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const neon = ["#00f5ff", "#ff25ce", "#adff00", "#a165ff", "#ff572e", "#258cff"];
+  const pitchNames = ["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"];
+  const pitchLabel = midi => pitchNames[midi % 12] + (Math.floor(midi / 12) - 1);
   let stringSerial = 0;
   const nextColor = () => neon[stringSerial % neon.length];
   let settings = {root:2, mode:3, volume:65};
@@ -210,12 +248,51 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
 
   let width = 1, height = 1, strings = [], sparks = [], draft = null;
   let stream = null, tracker = null, cameraState = "off", cameraRun = 0;
+  let resumeCamera = false, lastVisibleAt = 0, recoveryAttempted = false;
   let hands = new Map(), pinchLocked = false, missingSince = 0;
   let lastVideoTime = -1, lastDetection = 0, lastFrame = 0, audio = null;
-  let openPanel = null;
+  let openPanel = null, saveTimer = 0;
+  let airTarget = null, airSince = 0, airFired = false;
   const voices = new Set();
   const pixels = p => ({x:p.x * width, y:p.y * height});
   const normalized = p => ({x:clamp(p.x / width, 0, 1), y:clamp(p.y / height, 0, 1)});
+  function saveSession() {
+    clearTimeout(saveTimer); saveTimer = 0;
+    try {
+      sessionStorage.setItem("efir-session", JSON.stringify({
+        strings:strings.map(({a,b,color}) => ({a,b,color})),
+        serial:stringSerial, cameraOn:cameraState === "on" || resumeCamera
+      }));
+    } catch (_) {}
+  }
+  function scheduleSessionSave() {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(saveSession, 250);
+  }
+  function restoreSession() {
+    let saved;
+    try { saved = JSON.parse(sessionStorage.getItem("efir-session") || "null"); } catch (_) { return; }
+    if (!saved) return;
+    const validPoint = p => p && Number.isFinite(p.x) && Number.isFinite(p.y) &&
+      p.x >= 0 && p.x <= 1 && p.y >= 0 && p.y <= 1;
+    if (Array.isArray(saved.strings)) {
+      for (const item of saved.strings.slice(0,24)) {
+        if (!item || !validPoint(item.a) || !validPoint(item.b) || !neon.includes(item.color)) continue;
+        const length = lengthAtCreation(item.a,item.b);
+        if (length < .06) continue;
+        strings.push({a:item.a,b:item.b,color:item.color,length,midi:noteFor(length),hit:-1e6,strength:0});
+      }
+      stringSerial = Number.isSafeInteger(saved.serial) && saved.serial >= 0 ? saved.serial : strings.length;
+    }
+    const navigation = performance.getEntriesByType?.("navigation")[0]?.type;
+    if (!saved.cameraOn || !(document.wasDiscarded || navigation === "reload" || navigation === "back_forward")) return;
+    const reconnect = () => { resumeCamera = true; resumeSession(); };
+    if (navigator.permissions?.query) {
+      navigator.permissions.query({name:"camera"}).then(permission => {
+        if (permission.state === "granted") reconnect();
+      }).catch(reconnect);
+    } else reconnect();
+  }
   function lengthAtCreation(a, b) {
     return Math.hypot((b.x-a.x)*width, (b.y-a.y)*height) / Math.hypot(width, height);
   }
@@ -242,7 +319,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
     }
     openPanel = name;
     draft = null;
-    for (const hand of hands.values()) hand.sides.clear();
+    for (const hand of hands.values()) { hand.sides.clear(); hand.grab = null; }
     pinchLocked = true;
   }
   for (const name of ["scale", "volume"]) {
@@ -251,6 +328,11 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
   function clearStrings() {
     strings = []; sparks = []; draft = null; stringSerial = 0; missingSince = 0;
     panel(null);
+    silenceVoices();
+    saveSession();
+    status("Все струны удалены.");
+  }
+  function silenceVoices() {
     if (audio) {
       const now = audio.ac.currentTime;
       for (const {source, gain} of voices) {
@@ -258,8 +340,13 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
         gain.gain.setTargetAtTime(0, now, .012);
         try { source.stop(now + .06); } catch (_) {}
       }
+      // Discard the old room response so it cannot return after a tab switch.
+      const previous = audio.reverb;
+      previous.disconnect();
+      audio.reverb = audio.ac.createConvolver();
+      audio.reverb.buffer = previous.buffer;
+      audio.reverb.connect(audio.wet);
     }
-    status("Все струны удалены.");
   }
   $("erase").addEventListener("click", clearStrings);
   document.addEventListener("pointerdown", e => {
@@ -343,7 +430,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
       wet.gain.value = .18;
       reverb.connect(wet); wet.connect(master);
       master.connect(compressor); compressor.connect(ac.destination);
-      audio = {ac, master, reverb, buffers:new Map()};
+      audio = {ac, master, reverb, wet, buffers:new Map()};
     }
     if (audio.ac.state === "suspended") audio.ac.resume().catch(() => {});
   }
@@ -406,6 +493,25 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
     return {d:(dx*(p.y-a.y)-dy*(p.x-a.x))/len,
       t:((p.x-a.x)*dx+(p.y-a.y)*dy)/(len*len)};
   }
+  function endpointAt(p) {
+    const radius = clamp(Math.min(width, height) * .065, 28, 44);
+    let best = null, nearest = radius;
+    for (const s of strings) {
+      for (const end of ["a", "b"]) {
+        if ([...hands.values()].some(h => h.grab?.string === s && h.grab.end === end)) continue;
+        const d = distance(p, pixels(s[end]));
+        if (d < nearest) { nearest = d; best = {string:s, end}; }
+      }
+    }
+    return best;
+  }
+  function moveEndpoint(grab, p) {
+    const s = grab.string, next = normalized(p), other = s[grab.end === "a" ? "b" : "a"];
+    const length = lengthAtCreation(next, other);
+    if (length < .06) return;
+    s[grab.end] = next; s.length = length; s.midi = noteFor(length);
+    scheduleSessionSave();
+  }
   function sweep(p, hand, now) {
     for (const s of strings) {
       const g = geometry(p,s), prev = hand.sides.get(s);
@@ -446,7 +552,49 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
   }
   function resetTracking() {
     hands.clear(); draft = null; pinchLocked = false; missingSince = 0;
+    resetAirPointer();
     lastVideoTime = -1; lastDetection = 0;
+  }
+  function resetAirPointer() {
+    if (airTarget) airTarget.classList.remove("air-hover");
+    airTarget = null; airSince = 0; airFired = false;
+    airCursor.hidden = true;
+  }
+  function updateAirControls(found, now) {
+    const overControls = new Set();
+    let pointer = null;
+    for (const item of found) {
+      const {hand,tip,pointing} = item;
+      const element = document.elementFromPoint(tip.x,tip.y);
+      if (!element?.closest(".controls")) continue;
+      overControls.add(hand);
+      const target = element.closest(".controls button, #volume");
+      if (!pointer && target && pointing && !hand.pinched && !hand.grab) pointer = {target,tip};
+    }
+    if (!pointer) { resetAirPointer(); return overControls; }
+    const {target,tip} = pointer;
+    if (target !== airTarget) {
+      resetAirPointer(); airTarget = target; airSince = now;
+      target.classList.add("air-hover");
+    }
+    const progress = clamp((now-airSince)/700, 0, 1);
+    airCursor.hidden = false;
+    airCursor.style.left = tip.x + "px"; airCursor.style.top = tip.y + "px";
+    airCursor.style.setProperty("--progress", (progress*100) + "%");
+    if (progress >= 1) {
+      if (target.id === "volume") {
+        const rect = target.getBoundingClientRect();
+        const value = Math.round(clamp((tip.x-rect.left)/rect.width,0,1)*100);
+        if (Number(target.value) !== value) {
+          target.value = value;
+          target.dispatchEvent(new Event("input",{bubbles:true}));
+        }
+      } else if (!airFired) {
+        airFired = true;
+        target.click();
+      }
+    }
+    return overControls;
   }
   function stopCamera() {
     cameraRun++;
@@ -457,12 +605,12 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
     video.pause(); video.srcObject = null;
     if (tracker) { tracker.close(); tracker = null; }
     cameraState = "off"; stage.classList.remove("camera-on");
-    start.hidden = false; start.classList.remove("loading");
+    startScreen.hidden = false; start.hidden = false; start.classList.remove("loading");
     start.setAttribute("aria-label", "Включить камеру");
     resetTracking();
   }
   async function startCamera() {
-    if (cameraState === "loading") { stopCamera(); return; }
+    if (cameraState === "loading") { stopCamera(); saveSession(); return; }
     if (cameraState !== "off") return;
     start.classList.remove("error");
     if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
@@ -482,7 +630,15 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
       if (run !== cameraRun) { acquired.getTracks().forEach(t => t.stop()); return; }
       stream = acquired;
       for (const track of stream.getVideoTracks()) {
-        track.onended = () => { stopCamera(); status("Камера отключена."); };
+        track.onended = () => {
+          const recover = document.hidden || (!recoveryAttempted && lastVisibleAt > 0 && Date.now()-lastVisibleAt < 2000);
+          stopCamera();
+          if (recover) {
+            resumeCamera = true;
+            saveSession();
+            if (!document.hidden) resumeSession();
+          } else { saveSession(); status("Камера отключена."); }
+        };
       }
       video.srcObject = stream;
       await video.play();
@@ -490,12 +646,14 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
       stage.classList.add("camera-on");
       const model = await loadTracker();
       if (run !== cameraRun) { model.close(); return; }
-      tracker = model; resetTracking(); strings = []; sparks = [];
-      cameraState = "on"; start.hidden = true; start.classList.remove("loading");
+      tracker = model; resetTracking();
+      cameraState = "on"; startScreen.hidden = true; start.classList.remove("loading");
+      saveSession();
       status("Камера включена.");
     } catch (e) {
       if (run !== cameraRun) return;
       stopCamera(); start.classList.add("error");
+      saveSession();
       status(e.name === "NotAllowedError" ? "Разрешите доступ к камере в браузере." :
         e.name === "NotFoundError" ? "Камера не найдена." : "Не удалось загрузить модель или включить камеру.");
     }
@@ -530,20 +688,45 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
       }
       const points = hand.points.map(videoPoint);
       const palm = Math.max(12,distance(points[0],points[9]));
+      const wasPinched = hand.pinched;
       hand.pinched = distance(points[4],points[8])/palm < (hand.pinched ? .38 : .25);
       const pinch = {x:(points[4].x+points[8].x)/2,y:(points[4].y+points[8].y)/2};
-      found.push({hand,tip:points[8],pinch});
+      const wrist = points[0];
+      const pointing = distance(points[8],wrist) > distance(points[6],wrist)*1.12 &&
+        (distance(points[12],wrist) < distance(points[10],wrist)*1.12 ||
+         distance(points[16],wrist) < distance(points[14],wrist)*1.12);
+      found.push({hand,tip:points[8],pinch,pointing,startedPinch:hand.pinched && !wasPinched});
     }
     for (const [id, hand] of hands) {
       if (!seen.has(id)) {
-        hand.sides.clear();
+        hand.sides.clear(); hand.grab = null; hand.pinched = false;
         if (now-hand.time > 500) hands.delete(id);
       }
     }
+    const overControls = updateAirControls(found,now);
     if (openPanel) return;
     const onStage = p => p.x >= 0 && p.x <= width && p.y >= 0 && p.y <= height;
+    for (const {hand,pinch,startedPinch} of found) {
+      if (!hand.pinched || (hand.grab && !strings.includes(hand.grab.string))) {
+        if (hand.grab) hand.sides.clear();
+        hand.grab = null;
+      }
+      if (startedPinch && !draft && !overControls.has(hand) && onStage(pinch)) hand.grab = endpointAt(pinch);
+      if (hand.grab) {
+        hand.sides.clear();
+        moveEndpoint(hand.grab, pinch);
+      }
+    }
+    if (found.some(v => v.hand.grab)) {
+      draft = null; pinchLocked = true; missingSince = 0;
+      return;
+    }
     const both = found.length === 2;
-    const twoPinches = both && found.every(v => v.hand.pinched && onStage(v.pinch));
+    const twoPinches = both && found.every(v => v.hand.pinched && !overControls.has(v.hand) && onStage(v.pinch));
+    if (draft && overControls.size) {
+      draft = null; pinchLocked = true; missingSince = 0;
+      return;
+    }
     if (twoPinches && !pinchLocked) {
       missingSince = 0;
       const a = normalized(found[0].pinch), b = normalized(found[1].pinch);
@@ -561,6 +744,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
           if (strings.length >= 24) strings.shift();
           strings.push({a:draft.a,b:draft.b,length,midi:noteFor(length),color:nextColor(),hit:-1e6,strength:0});
           stringSerial++;
+          saveSession();
           pinchLocked = true;
         }
         draft = null; missingSince = 0;
@@ -568,16 +752,17 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
         return;
       }
     }
-    if (both && found.every(v => !v.hand.pinched)) pinchLocked = false;
+    if (found.length && found.every(v => !v.hand.pinched)) pinchLocked = false;
     if (!twoPinches && !draft) {
       for (const {hand,tip} of found) {
         if (hand.pinched) hand.sides.clear();
+        else if (overControls.has(hand)) hand.sides.clear();
         else if (onStage(tip)) sweep(tip,hand,now);
       }
     }
   }
   function detectHands(now) {
-    if (cameraState !== "on" || !tracker || video.readyState < 2 ||
+    if (document.hidden || cameraState !== "on" || !tracker || video.readyState < 2 ||
         video.currentTime === lastVideoTime || now-lastDetection < 32) return;
     lastVideoTime = video.currentTime; lastDetection = now;
     try { updateHands(tracker.detectForVideo(video,performance.now()),now); }
@@ -589,10 +774,24 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
     width = Math.max(1,rect.width); height = Math.max(1,rect.height);
     canvas.width = Math.round(width*ratio); canvas.height = Math.round(height*ratio);
     ctx.setTransform(ratio,0,0,ratio,0,0);
+    for (const s of strings) {
+      s.length = lengthAtCreation(s.a,s.b); s.midi = noteFor(s.length);
+    }
     for (const hand of hands.values()) hand.sides.clear();
   }
   new ResizeObserver(resize).observe(canvas);
   resize();
+  function drawPitch(p, midi, color) {
+    const label = pitchLabel(midi);
+    ctx.font = '600 12px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    const half = ctx.measureText(label).width / 2 + 3;
+    const x = clamp(p.x, half, Math.max(half, width-half));
+    const y = p.y < 21 ? p.y + 16 : p.y - 15;
+    ctx.lineJoin = "round"; ctx.lineWidth = 4; ctx.shadowBlur = 0;
+    ctx.strokeStyle = "rgba(10, 4, 25, .92)"; ctx.strokeText(label,x,y);
+    ctx.fillStyle = color; ctx.fillText(label,x,y);
+  }
   function drawString(s, now, preview = false) {
     const a = pixels(s.a), b = pixels(s.b), dx = b.x-a.x, dy = b.y-a.y;
     const len = Math.hypot(dx,dy);
@@ -635,6 +834,15 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
       ctx.strokeStyle = color; ctx.globalAlpha = .75;
       ctx.beginPath(); ctx.arc(p.x,p.y,6,0,Math.PI*2); ctx.stroke(); ctx.globalAlpha = 1;
     }
+    for (const hand of hands.values()) {
+      if (hand.grab?.string !== s) continue;
+      const p = hand.grab.end === "a" ? a : b;
+      ctx.strokeStyle = color; ctx.shadowColor = color; ctx.shadowBlur = 12;
+      ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(p.x,p.y,11,0,Math.PI*2); ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+    const midi = s.midi ?? noteFor(lengthAtCreation(s.a,s.b));
+    drawPitch(a,midi,color); drawPitch(b,midi,color);
     if (!reducedMotion && s.hitAt != null && elapsed < .38) {
       const t = elapsed/.38, x = a.x+dx*s.hitAt, y = a.y+dy*s.hitAt;
       ctx.globalAlpha = (1-t)*.9; ctx.strokeStyle = color; ctx.shadowBlur = 12;
@@ -660,18 +868,54 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
     }
     requestAnimationFrame(frame);
   }
+  function resumeSession() {
+    if (document.hidden) return;
+    if (cameraState === "on" && stream?.getVideoTracks().some(t => t.readyState === "ended")) {
+      stopCamera(); resumeCamera = true;
+    }
+    if (resumeCamera && cameraState === "off") {
+      resumeCamera = false; recoveryAttempted = true;
+      startCamera();
+    }
+    if (audio?.ac.state === "suspended") audio.ac.resume().catch(() => {});
+  }
   document.addEventListener("visibilitychange", () => {
     lastFrame = 0;
     if (document.hidden) {
-      if (cameraState !== "off") stopCamera();
-      if (audio?.ac.state === "running") audio.ac.suspend().catch(() => {});
-      panel(null);
+      saveSession();
+      panel(null); resetTracking(); pinchLocked = true;
+      if (audio) {
+        silenceVoices();
+        if (audio.ac.state === "running") {
+          audio.ac.suspend().then(() => {
+            if (!document.hidden && audio?.ac.state === "suspended") audio.ac.resume().catch(() => {});
+          }).catch(() => {});
+        }
+      }
+    } else {
+      lastVisibleAt = Date.now(); recoveryAttempted = false;
+      resumeSession();
     }
   });
-  window.addEventListener("pagehide", () => {
+  // Some browsers require a fresh interaction before resuming audio.
+  for (const event of ["pointerdown", "keydown"]) {
+    document.addEventListener(event, () => {
+      if (!document.hidden && audio?.ac.state === "suspended") audio.ac.resume().catch(() => {});
+    });
+  }
+  window.addEventListener("pagehide", e => {
+    if (e.persisted && cameraState !== "off") resumeCamera = true;
+    saveSession();
     if (cameraState !== "off") stopCamera();
     if (audio?.ac.state === "running") audio.ac.suspend().catch(() => {});
   });
+  window.addEventListener("pageshow", e => {
+    if (e.persisted) {
+      lastVisibleAt = Date.now(); recoveryAttempted = false;
+      resumeSession();
+    }
+  });
+  restoreSession();
   requestAnimationFrame(frame);
 })();
 
