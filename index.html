@@ -856,8 +856,12 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
       }
     }
     const overControls = updateAirControls(found,now);
-    if (openPanel) return;
     const onStage = p => p.x >= 0 && p.x <= width && p.y >= 0 && p.y <= height;
+    if (openPanel) {
+      // Keep playing outside either panel, without editing the layout during adjustments.
+      playHands(found,overControls,onStage,now);
+      return;
+    }
     for (const {hand,pinch,startedPinch} of found) {
       if (!hand.pinched || (hand.grab && !strings.includes(hand.grab.string))) {
         if (hand.grab) hand.sides.clear();
@@ -905,12 +909,12 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
       }
     }
     if (found.length && found.every(v => !v.hand.pinched)) pinchLocked = false;
-    if (!twoPinches && !draft) {
-      for (const {hand,tip} of found) {
-        if (hand.pinched) hand.sides.clear();
-        else if (overControls.has(hand)) hand.sides.clear();
-        else if (onStage(tip)) sweep(tip,hand,now);
-      }
+    if (!twoPinches && !draft) playHands(found,overControls,onStage,now);
+  }
+  function playHands(found,overControls,onStage,now) {
+    for (const {hand,tip} of found) {
+      if (hand.pinched || overControls.has(hand) || !onStage(tip)) hand.sides.clear();
+      else sweep(tip,hand,now);
     }
   }
   function detectHands(now) {
