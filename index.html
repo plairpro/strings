@@ -173,6 +173,20 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
   .camera-start.loading .loading-ring { animation: none; border-color: #00f5ff; }
 }
 
+.erase-control { position: fixed; left: max(14px, env(safe-area-inset-left)); top: max(14px, env(safe-area-inset-top)); }
+#erase.air-hover { outline-color: #ff987e; }
+.arp-panel { right: -98px; width: min(320px, calc(100vw - 28px)); max-height: calc(100dvh - 86px); overflow-y: auto; font: 500 13px system-ui; }
+.arp-panel button { flex: 1; min-height: 38px; padding: 4px; background: #ffffff09; border: 1px solid #ffffff24; border-radius: 7px; color: #eeeae2; }
+.arp-panel button[aria-pressed="true"] { border-color:#00f5ff; background:#00f5ff1a; color:#a7ffff; }
+.arp-panel [id^="arp-"], #arpStrings { display:flex; gap:4px; margin:5px 0 10px; }
+#arpStrings { flex-wrap:wrap; margin-top:0; }
+#arpStrings:empty { display:none; }
+#arpStrings button { flex:1 0 44px; }
+#arpPower { width:100%; margin-bottom:12px; }
+#arp-dir button { font-size:19px; }
+#arp-pattern { margin-bottom:0; font-size:12px; }
+#arp-pattern button { flex:auto; }
+
 </style>
 </head>
 <body>
@@ -203,7 +217,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
     </div>
 
     <div class="controls">
-      <div class="control">
+      <div class="control erase-control">
         <button id="erase" class="icon-button" type="button" aria-label="Очистить все струны">
           <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
             <path d="m5.2 10.8 7.1-7.1a2.4 2.4 0 0 1 3.4 0l5.6 5.6a2.4 2.4 0 0 1 0 3.4l-5.6 5.6Z" fill="currentColor" fill-opacity=".22"/>
@@ -211,6 +225,20 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
             <path d="m5.2 10.8 10.5 7.5M13 21h8" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
           </svg>
         </button>
+      </div>
+      <div class="control">
+        <button id="arpToggle" class="icon-button" type="button" aria-label="Арпеджиатор" aria-expanded="false" aria-controls="arpPanel">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 19h4m-1-5h4m0-5h4m0-5h4m-2 10h4m-1 5h2"/></svg>
+        </button>
+        <div id="arpPanel" class="panel arp-panel" hidden>
+          <div id="arpStrings"></div>
+          <button type="button" id="arpPower"></button>
+          <div class="sound-row"><label for="tempo">Темп</label><span id="bpm"></span><input id="tempo" type="range" min="60" max="180" value="108"></div>
+          <div>Направление</div><div id="arp-dir"></div>
+          <div>Шаг</div><div id="arp-rate"></div>
+          <div>Октавы</div><div id="arp-oct"></div>
+          <div>Ноты</div><div id="arp-pattern"></div>
+        </div>
       </div>
       <div class="control">
         <button id="scaleToggle" class="icon-button" type="button" aria-label="Настроить лад" aria-expanded="false" aria-controls="scalePanel">
@@ -289,13 +317,14 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
   let stringSerial = 0;
   const nextColor = () => neon[stringSerial % neon.length];
   const controls = ["volume","tone","drive","echo","room"];
-  let settings = {shift:0, root:2, mode:3, volume:65, room:12, tone:50, drive:0, echo:0};
+  let settings = {bpm:108, shift:0, root:2, mode:3, volume:65, room:12, tone:50, drive:0, echo:0};
   try {
     const saved = JSON.parse(localStorage.getItem("efir-settings") || "null");
     if (saved && Number.isInteger(saved.root) && saved.root >= 0 && saved.root < 12 &&
         Number.isInteger(saved.mode) && saved.mode >= 0 && saved.mode < modes.length &&
         Number.isFinite(saved.volume)) {
       if (Number.isInteger(saved.shift) && Math.abs(saved.shift) <= 2) settings.shift = saved.shift;
+      if (Number.isInteger(saved.bpm)) settings.bpm=clamp(saved.bpm,60,180);
       settings.root = saved.root; settings.mode = saved.mode;
       for (const key of controls) if (Number.isFinite(saved[key])) settings[key] = clamp(saved[key],0,100);
     }
@@ -311,7 +340,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
   let hands = new Map(), pinchLocked = false, missingSince = 0;
   let lastVideoTime = -1, lastDetection = 0, lastFrame = 0, audio = null;
   let openPanel = null, saveTimer = 0;
-  let airTarget = null, airSince = 0, airFired = false;
+  let airTarget = null, airSince = 0, airFired = false, airHand = null, airLast = 0;
   const voices = new Set();
   const pixels = p => ({x:p.x * width, y:p.y * height});
   const normalized = p => ({x:clamp(p.x / width, 0, 1), y:clamp(p.y / height, 0, 1)});
@@ -319,7 +348,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
     clearTimeout(saveTimer); saveTimer = 0;
     try {
       sessionStorage.setItem("efir-session", JSON.stringify({
-        strings:strings.map(({a,b,color}) => ({a,b,color})),
+        strings:strings.map(({a,b,color,arp}) => ({a,b,color,arp})),
         serial:stringSerial, cameraOn:cameraState === "on" || resumeCamera
       }));
     } catch (_) {}
@@ -339,7 +368,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
         if (!item || !validPoint(item.a) || !validPoint(item.b) || !neon.includes(item.color)) continue;
         const length = lengthAtCreation(item.a,item.b);
         if (length < .06) continue;
-        strings.push({a:item.a,b:item.b,color:item.color,length,midi:noteFor(length),hit:-1e6,strength:0});
+        strings.push({a:item.a,b:item.b,color:item.color,arp:arpConfig(item.arp),length,midi:noteFor(length),hit:-1e6,strength:0});
       }
       stringSerial = Number.isSafeInteger(saved.serial) && saved.serial >= 0 ? saved.serial : strings.length;
     }
@@ -370,22 +399,22 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
   function retune() { for (const s of strings) s.midi = noteFor(s.length); }
 
   function panel(name) {
-    const names = ["scale", "volume"];
+    const names = ["scale", "volume", "arp"];
     for (const n of names) {
       const visible = name === n;
       $(n + "Panel").hidden = !visible;
       $(n + "Toggle").setAttribute("aria-expanded", String(visible));
     }
-    openPanel = name;
+    openPanel = name; renderArp();
     draft = null;
-    for (const hand of hands.values()) { hand.sides.clear(); hand.grab = null; hand.pending = null; }
+    for (const hand of hands.values()) { hand.sides.clear(); hand.grab = null; hand.pending = null; hand.middle = null; }
     pinchLocked = true;
   }
-  for (const name of ["scale", "volume"]) {
+  for (const name of ["scale", "volume", "arp"]) {
     $(name + "Toggle").addEventListener("click", () => panel(openPanel === name ? null : name));
   }
   function clearStrings() {
-    strings = []; sparks = []; draft = null; stringSerial = 0; missingSince = 0;
+    selected=null; strings = []; sparks = []; draft = null; stringSerial = 0; missingSince = 0;
     panel(null);
     silenceVoices();
     saveSession();
@@ -593,9 +622,160 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
     audio.buffers.set(midi, buffer);
     return buffer;
   }
-  function sound(midi, strength) {
+  const defaults = {dir:0, rate:8, oct:1, pattern:0};
+  const arpOptions = {
+    dir:[[0,"↑","Вверх"],[1,"↓","Вниз"],[2,"↕","Вверх-вниз"],[3,"⇄","От краёв к центру"],[4,"Случ.","Случайно"]],
+    rate:[[4,"1/4"],[8,"1/8"],[16,"1/16"]],
+    oct:[[1,"1"],[2,"2"],[3,"3"]],
+    pattern:[[0,"Трезвучие"],[1,"Септаккорд"],[2,"Гамма"]]
+  };
+  let selected = null, beat = 0, nextBeat = 0;
+  function arpConfig(data) {
+    const config = {...defaults, on:data?.on === true};
+    for (const [k,list] of Object.entries(arpOptions))
+      if (list.some(([v])=>v===data?.[k])) config[k]=data[k];
+    return config;
+  }
+  function selectArp(s) {
+    selected = s;
+    if (s) s.arp ??= arpConfig();
+    renderArp();
+  }
+  function toggleArp(s,dir) {
+    const arp = s.arp ??= arpConfig();
+    arp.on = dir === undefined ? !arp.on : true;
+    if (dir !== undefined) arp.dir = dir;
+    s.index=0; s.pulses=[];
+    if (!arp.on) for (const v of voices) if (v.owner===s) {
+      const now=audio.ac.currentTime;
+      v.gain.gain.cancelScheduledValues(now);
+      v.gain.gain.setTargetAtTime(0,now,.012);
+      v.source.stop(now+.06);
+    }
+    selectArp(s); saveSession();
+  }
+  function renderArp() {
+    if (openPanel !== "arp") return;
+    if (!strings.includes(selected)) selected=strings.at(-1);
+    const config=selected ? (selected.arp ??= arpConfig()) : defaults;
+    const chips=$("arpStrings");
+    if (chips.children.length!==strings.length) {
+      chips.replaceChildren();
+      for (const s of strings) {
+        const b=document.createElement("button");
+        b.type="button"; b.style.color=s.color;
+        b.addEventListener("click",()=>selectArp(s)); chips.append(b);
+      }
+    }
+    strings.forEach((s,i)=>{
+      const b=chips.children[i];
+      b.textContent=(s.arp?.on?"● ":"")+pitchLabel(s.midi);
+      b.setAttribute("aria-pressed",String(s===selected));
+    });
+    $("arpPower").disabled=!selected;
+    $("arpPower").textContent=selected ? (config.on?"Остановить":"Запустить") : "Зажмите середину струны";
+    $("arpPower").setAttribute("aria-pressed",String(!!config.on));
+    for (const key of Object.keys(arpOptions))
+      for(const b of $("arp-"+key).children) b.setAttribute("aria-pressed",String(+b.dataset.value===config[key]));
+    $("tempo").value=settings.bpm; $("bpm").textContent=settings.bpm+" BPM";
+  }
+  for(const [key,list] of Object.entries(arpOptions)) for(const [value,label,name] of list) {
+    const b=document.createElement("button");
+    b.type="button"; b.textContent=label; b.dataset.value=value;
+    if(name){b.title=name;b.setAttribute("aria-label",name)}
+    b.addEventListener("click",()=>{
+      (selected?.arp || defaults)[key]=value;
+      if(selected) selected.index=0;
+      renderArp(); saveSession();
+    });
+    $("arp-"+key).append(b);
+  }
+  $("arpPower").addEventListener("click",()=>{if(selected)toggleArp(selected)});
+  $("tempo").addEventListener("input",e=>{
+    settings.bpm=+e.target.value; $("bpm").textContent=settings.bpm+" BPM"; saveSettings();
+  });
+  function arpNotes(s) {
+    const a=s.arp, scale=modes[settings.mode].notes;
+    const root=48+settings.root+settings.shift;
+    const steps=scale.map(n=>(root+n-s.midi+120)%12).sort((a,b)=>a-b);
+    const intervals=a.pattern===2 ? steps : (a.pattern===0?[0,2,4]:[0,2,4,6]).map(i=>steps[i%steps.length]+12*Math.floor(i/steps.length));
+    const notes=[];
+    for(let o=0;o<a.oct;o++)for(const n of intervals)notes.push(s.midi+n+12*o);
+    return [...new Set(notes)].sort((a,b)=>a-b);
+  }
+  function arpStep(s) {
+    const notes=arpNotes(s), n=notes.length, dir=s.arp.dir;
+    const i=s.index || 0, j=i%n;
+    s.index=i+1;
+    const k=[j,n-1-j,n-1-Math.abs(i%(2*n-2)-(n-1)),j%2?n-1-(j>>1):j>>1,Math.floor(Math.random()*n)][dir];
+    return {midi:notes[k],pos:k/(n-1)};
+  }
+  function scheduleArp() {
+    if(document.hidden || cameraState!=="on" || audio?.ac.state!=="running") {nextBeat=0;return}
+    const active=strings.filter(s=>s.arp?.on);
+    if (!active.length) {beat=nextBeat=0;return}
+    const now=audio.ac.currentTime, tick=15/settings.bpm;
+    if(!nextBeat)nextBeat=now+.015;
+    if(nextBeat<now-.03){const skip=Math.ceil((now-nextBeat)/tick);beat+=skip;nextBeat+=skip*tick}
+    while(nextBeat<now+.105) {
+      for(const s of active) {
+        const stride=16/s.arp.rate;
+        if(beat%stride) continue;
+        const {midi,pos}=arpStep(s);
+        const duration=tick*stride;
+        sound(midi,.45/Math.sqrt(active.length),nextBeat,s,duration);
+        (s.pulses??=[]).push({time:nextBeat,duration,pos,reverse:s.arp.dir===1 || (s.arp.dir===2 && pos<(s.prevPos??0))});
+        s.prevPos=pos;
+      }
+      beat++; nextBeat+=tick;
+    }
+  }
+  function middleAt(p) {
+    let best=null, nearest=grabRadius();
+    for(const s of strings) {
+      const g=geometry(p,s);
+      if(g.t<.3 || g.t>.7 || Math.abs(g.d)>=nearest || [...hands.values()].some(h=>h.middle?.s===s)) continue;
+      nearest=Math.abs(g.d); best=s;
+    }
+    return best;
+  }
+  function holdMiddle(hand,p,now) {
+    const h=hand.middle;
+    const dx=p.x-h.p.x,dy=p.y-h.p.y;
+    if(now-h.last>190 || Math.abs(dx)>grabRadius()*1.5 || !strings.includes(h.s)) {hand.middle=null;return}
+    h.last=now;
+    if(Math.abs(dy)>grabRadius()*1.6) h.dir=dy<0?0:1;
+    if(!h.fired && now-h.start>=700) {
+      h.fired=true; toggleArp(h.s,h.dir);
+    } else if(h.fired && h.dir!==undefined && h.dir!==h.applied) toggleArp(h.s,h.dir);
+    h.applied=h.dir;
+  }
+  function drawArp(s,a,b) {
+    const x=(a.x+b.x)/2,y=(a.y+b.y)/2;
+    ctx.save();ctx.strokeStyle=ctx.fillStyle=s.color;ctx.lineWidth=2;
+    for(const hand of hands.values())if(hand.middle?.s===s) {
+      const h=hand.middle;
+      ctx.beginPath();ctx.arc(x,y,13,-Math.PI/2,Math.PI*(2*Math.min(1,(h.last-h.start)/700)-.5));ctx.stroke();
+    }
+    if(s.arp?.on) {
+      ctx.shadowColor=s.color;ctx.shadowBlur=10;
+      ctx.beginPath();ctx.arc(x,y,4,0,Math.PI*2);ctx.fill();
+      const now=audio?.ac.currentTime??0;
+      s.pulses=(s.pulses||[]).filter(p=>now-p.time<p.duration);
+      for(const p of s.pulses) {
+        if(p.time>now)continue;
+        const u=(now-p.time)/p.duration;
+        const t=reducedMotion ? .5 : (p.reverse?1-u:u);
+        ctx.globalAlpha=1-u*.7;ctx.fillStyle="#fff";ctx.shadowBlur=15;
+        ctx.beginPath();ctx.arc(a.x+(b.x-a.x)*t,a.y+(b.y-a.y)*t,4,0,Math.PI*2);ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
+
+  function sound(midi, strength, when, owner, duration) {
     if (!audio || audio.ac.state !== "running") return;
-    const ac = audio.ac, source = ac.createBufferSource(), gain = ac.createGain(), now = ac.currentTime;
+    const ac = audio.ac, source = ac.createBufferSource(), gain = ac.createGain(), now = when ?? ac.currentTime;
     source.buffer = stringBuffer(midi);
     gain.gain.setValueAtTime(0, now);
     gain.gain.linearRampToValueAtTime(.78 * strength, now+.003);
@@ -603,10 +783,14 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
     source.detune.setValueAtTime(26 * strength * strength, now);
     source.detune.setTargetAtTime(0, now, .045);
     source.connect(gain); gain.connect(audio.input);
-    const voice = {source, gain};
+    const voice = {source, gain, owner};
     voices.add(voice);
     source.onended = () => { voices.delete(voice); source.disconnect(); gain.disconnect(); };
     source.start(now);
+    if(owner) {
+      gain.gain.setTargetAtTime(0,now+duration*.75,.065);
+      source.stop(now+duration+.32);
+    }
   }
   function emit(p, strength, color) {
     if (reducedMotion) return;
@@ -726,22 +910,24 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
       if (!element?.closest(".controls")) continue;
       overControls.add(hand);
       const target = element.closest(".controls button, .sound-row input");
-      if (!pointer && target && pointing && !hand.pinched && !hand.grab) pointer = {target,tip};
+      if (!pointer && target && pointing && !hand.pinched && !hand.grab) pointer = {target,tip,hand};
     }
     if (!pointer) { resetAirPointer(); return overControls; }
     const {target,tip} = pointer;
-    if (target !== airTarget) {
+    if (target !== airTarget || pointer.hand !== airHand || (target.id==="erase" && now-airLast>220)) {
       resetAirPointer(); airTarget = target; airSince = now;
       target.classList.add("air-hover");
     }
-    const progress = clamp((now-airSince)/700, 0, 1);
+    airHand=pointer.hand; airLast=now;
+    const progress = clamp((now-airSince)/(target.id==="erase"?1800:700), 0, 1);
     airCursor.hidden = false;
     airCursor.style.left = tip.x + "px"; airCursor.style.top = tip.y + "px";
     airCursor.style.setProperty("--progress", (progress*100) + "%");
     if (progress >= 1) {
-      if (controls.includes(target.id)) {
+      if (controls.includes(target.id) || target.id==="tempo") {
         const rect = target.getBoundingClientRect();
-        const value = Math.round(clamp((tip.x-rect.left-8)/Math.max(1,rect.width-16),0,1)*100);
+        const ratio=clamp((tip.x-rect.left-8)/Math.max(1,rect.width-16),0,1);
+        const value = target.id==="tempo" ? 60+Math.round(ratio*120) : Math.round(ratio*100);
         if (Number(target.value) !== value) {
           target.value = value;
           target.dispatchEvent(new Event("input",{bubbles:true}));
@@ -856,13 +1042,13 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
     }
     for (const [id, hand] of hands) {
       if (!seen.has(id)) {
-        hand.sides.clear(); hand.grab = null; hand.pending = null; hand.pinched = false;
+        hand.sides.clear(); hand.grab = null; hand.pending = null; hand.middle = null; hand.pinched = false;
         if (now-hand.time > 500) hands.delete(id);
       }
     }
     const overControls = updateAirControls(found,now);
     const onStage = p => p.x >= 0 && p.x <= width && p.y >= 0 && p.y <= height;
-    if (openPanel) {
+    if (openPanel && openPanel !== "arp") {
       // Keep playing outside either panel, without editing the layout during adjustments.
       playHands(found,overControls,onStage,now);
       return;
@@ -870,12 +1056,18 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
     for (const {hand,pinch,startedPinch} of found) {
       if (!hand.pinched || (hand.grab && !strings.includes(hand.grab.string))) {
         if (hand.grab) hand.sides.clear();
-        hand.grab = null; hand.pending = null;
+        hand.grab = null; hand.pending = null; hand.middle = null;
       }
       if (startedPinch && !draft && !overControls.has(hand) && onStage(pinch)) {
-        const target = endpointAt(pinch);
+        const target = openPanel ? null : endpointAt(pinch);
         if (target) hand.pending = {...target, start:now, last:now, origin:pinch};
+        else {
+          const s=middleAt(pinch);
+          if(s)hand.middle={s,start:now,last:now,p:pinch};
+        }
       }
+      if (overControls.has(hand)) hand.middle=null;
+      if (hand.middle) holdMiddle(hand,pinch,now);
       const pending = hand.pending;
       if (pending) {
         const anchor = pixels(pending.string[pending.end]);
@@ -892,7 +1084,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
         moveEndpoint(hand.grab, {x:pinch.x+hand.grab.dx,y:pinch.y+hand.grab.dy});
       }
     }
-    if (found.some(v => v.hand.pending) && !found.some(v => v.hand.grab)) {
+    if (found.some(v => v.hand.pending || v.hand.middle) && !found.some(v => v.hand.grab)) {
       if (found.every(v => v.hand.pinched)) pinchLocked = true;
       playHands(found,overControls,onStage,now);
       return;
@@ -901,6 +1093,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
       draft = null; pinchLocked = true; missingSince = 0;
       return;
     }
+    if (openPanel) {playHands(found,overControls,onStage,now);return}
     const both = found.length === 2;
     const twoPinches = both && found.every(v => v.hand.pinched && !overControls.has(v.hand) && onStage(v.pinch));
     if (draft && overControls.size) {
@@ -1040,6 +1233,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
     }
     ctx.globalAlpha = 1;
     const midi = s.midi ?? noteFor(lengthAtCreation(s.a,s.b));
+    if (!preview) drawArp(s,a,b);
     drawPitch(a,midi,color); drawPitch(b,midi,color);
     if (!reducedMotion && s.hitAt != null && elapsed < .38) {
       const t = elapsed/.38, x = a.x+dx*s.hitAt, y = a.y+dy*s.hitAt;
@@ -1113,6 +1307,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
       resumeSession();
     }
   });
+  setInterval(scheduleArp,25);
   restoreSession();
   requestAnimationFrame(frame);
 })();
