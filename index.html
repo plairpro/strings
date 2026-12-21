@@ -243,10 +243,6 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
             <input id="volume" type="range" min="0" max="100" value="65">
           </div>
           <div class="sound-row">
-            <label for="room">Реверберация</label><span>Dry / Wet</span>
-            <input id="room" type="range" min="0" max="100" value="12">
-          </div>
-          <div class="sound-row">
             <label for="tone">Фильтр</label><span>Низкие / Высокие</span>
             <input id="tone" type="range" min="0" max="100" value="50">
           </div>
@@ -257,6 +253,10 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
           <div class="sound-row">
             <label for="echo">Дилей</label><span>Dry / Wet</span>
             <input id="echo" type="range" min="0" max="100" value="0">
+          </div>
+          <div class="sound-row">
+            <label for="room">Реверберация</label><span>Dry / Wet</span>
+            <input id="room" type="range" min="0" max="100" value="12">
           </div>
         </div>
       </div>
@@ -288,7 +288,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
   const pitchLabel = midi => pitchNames[midi % 12] + (Math.floor(midi / 12) - 1);
   let stringSerial = 0;
   const nextColor = () => neon[stringSerial % neon.length];
-  const controls = ["volume","room","tone","drive","echo"];
+  const controls = ["volume","tone","drive","echo","room"];
   let settings = {shift:0, root:2, mode:3, volume:65, room:12, tone:50, drive:0, echo:0};
   try {
     const saved = JSON.parse(localStorage.getItem("efir-settings") || "null");
@@ -378,7 +378,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
     }
     openPanel = name;
     draft = null;
-    for (const hand of hands.values()) { hand.sides.clear(); hand.grab = null; }
+    for (const hand of hands.values()) { hand.sides.clear(); hand.grab = null; hand.pending = null; }
     pinchLocked = true;
   }
   for (const name of ["scale", "volume"]) {
@@ -484,9 +484,9 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
   updateOptions(); updateSound();
 
   function effects(ac, impulse) {
-    const input = ac.createGain(), master = ac.createGain();
+    const input = ac.createGain(), output = ac.createGain();
     const compressor = ac.createDynamicsCompressor();
-    master.connect(compressor); compressor.connect(ac.destination);
+    output.connect(compressor); compressor.connect(ac.destination);
     const mixes = [];
     function blend(src, processed, key, level = 1) {
       const dry = ac.createGain(), wet = ac.createGain(), out = ac.createGain();
@@ -495,22 +495,23 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
       mixes.push({dry,wet,key,level});
       return out;
     }
-    const shaper = ac.createWaveShaper();
-    shaper.curve = Float32Array.from({length:4097}, (_,i) => Math.tanh(18*(i/2048-1)));
-    shaper.oversample = "2x";
-    input.connect(shaper);
-    const distorted = blend(input,shaper,"drive",.19);
-    const echoReturn = ac.createGain(), roomReturn = ac.createGain();
-    const delayed = blend(distorted,echoReturn,"echo");
-    const reverberated = blend(delayed,roomReturn,"room");
     const low = ac.createBiquadFilter(), high = ac.createBiquadFilter();
     low.type = "lowpass"; high.type = "highpass";
     low.Q.value = high.Q.value = -3;
-    reverberated.connect(low); reverberated.connect(high);
+    input.connect(low); input.connect(high);
     const filtered = ac.createGain(), lowMix = ac.createGain(), highMix = ac.createGain();
     low.connect(lowMix); high.connect(highMix);
     lowMix.connect(filtered); highMix.connect(filtered);
-    blend(reverberated,filtered,"tone").connect(master);
+    const tone = blend(input,filtered,"tone");
+    const shaper = ac.createWaveShaper();
+    shaper.curve = Float32Array.from({length:4097}, (_,i) => Math.tanh(18*(i/2048-1)));
+    shaper.oversample = "2x";
+    tone.connect(shaper);
+    const distorted = blend(tone,shaper,"drive",.19);
+    const echoReturn = ac.createGain(), roomReturn = ac.createGain();
+    const delayed = blend(distorted,echoReturn,"echo");
+    const reverberated = blend(delayed,roomReturn,"room");
+    reverberated.connect(output);
     let delay, feedback, room;
     function resetTails() {
       if (delay) {
@@ -540,7 +541,9 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
         set(dry.gain, amount === 1 ? 0 : Math.cos(angle));
         set(wet.gain,level * Math.sin(angle));
       }
-      set(master.gain,settings.volume/100*.85);
+      set(input.gain,settings.volume/100*.85);
+      // Mute outstanding delay and reverb tails at zero volume.
+      set(output.gain,settings.volume === 0 ? 0 : 1);
     }
     apply(true);
     return {ac,input,apply,resetTails,buffers:new Map()};
@@ -629,12 +632,14 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
     return {d:(dx*(p.y-a.y)-dy*(p.x-a.x))/len,
       t:((p.x-a.x)*dx+(p.y-a.y)*dy)/(len*len)};
   }
+  const grabTime = 320;
+  const grabRadius = () => clamp(Math.min(width,height)*.027,14,24);
   function endpointAt(p) {
-    const radius = clamp(Math.min(width, height) * .065, 28, 44);
+    const radius = grabRadius();
     let best = null, nearest = radius;
     for (const s of strings) {
       for (const end of ["a", "b"]) {
-        if ([...hands.values()].some(h => h.grab?.string === s && h.grab.end === end)) continue;
+        if ([...hands.values()].some(h => [h.grab,h.pending].some(g => g?.string === s && g.end === end))) continue;
         const d = distance(p, pixels(s[end]));
         if (d < nearest) { nearest = d; best = {string:s, end}; }
       }
@@ -851,7 +856,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
     }
     for (const [id, hand] of hands) {
       if (!seen.has(id)) {
-        hand.sides.clear(); hand.grab = null; hand.pinched = false;
+        hand.sides.clear(); hand.grab = null; hand.pending = null; hand.pinched = false;
         if (now-hand.time > 500) hands.delete(id);
       }
     }
@@ -865,13 +870,32 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
     for (const {hand,pinch,startedPinch} of found) {
       if (!hand.pinched || (hand.grab && !strings.includes(hand.grab.string))) {
         if (hand.grab) hand.sides.clear();
-        hand.grab = null;
+        hand.grab = null; hand.pending = null;
       }
-      if (startedPinch && !draft && !overControls.has(hand) && onStage(pinch)) hand.grab = endpointAt(pinch);
+      if (startedPinch && !draft && !overControls.has(hand) && onStage(pinch)) {
+        const target = endpointAt(pinch);
+        if (target) hand.pending = {...target, start:now, last:now, origin:pinch};
+      }
+      const pending = hand.pending;
+      if (pending) {
+        const anchor = pixels(pending.string[pending.end]);
+        if (overControls.has(hand) || now-pending.last > 175 ||
+            distance(pinch,anchor) > grabRadius() || distance(pinch,pending.origin) > grabRadius()*.72) {
+          hand.pending = null;
+        } else if (now-pending.start >= grabTime) {
+          hand.grab = {...pending, dx:anchor.x-pinch.x, dy:anchor.y-pinch.y};
+          hand.pending = null;
+        } else pending.last = now;
+      }
       if (hand.grab) {
         hand.sides.clear();
-        moveEndpoint(hand.grab, pinch);
+        moveEndpoint(hand.grab, {x:pinch.x+hand.grab.dx,y:pinch.y+hand.grab.dy});
       }
+    }
+    if (found.some(v => v.hand.pending) && !found.some(v => v.hand.grab)) {
+      if (found.every(v => v.hand.pinched)) pinchLocked = true;
+      playHands(found,overControls,onStage,now);
+      return;
     }
     if (found.some(v => v.hand.grab)) {
       draft = null; pinchLocked = true; missingSince = 0;
@@ -1003,6 +1027,12 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
       ctx.beginPath(); ctx.arc(p.x,p.y,6,0,Math.PI*2); ctx.stroke(); ctx.globalAlpha = 1;
     }
     for (const hand of hands.values()) {
+      if (hand.pending?.string === s) {
+        const p = hand.pending.end === "a" ? a : b;
+        const progress = clamp((now-hand.pending.start)/grabTime,0,1);
+        ctx.strokeStyle = color; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(p.x,p.y,11,-Math.PI/2,Math.PI*(2*progress-.5)); ctx.stroke();
+      }
       if (hand.grab?.string !== s) continue;
       const p = hand.grab.end === "a" ? a : b;
       ctx.strokeStyle = color; ctx.shadowColor = color; ctx.shadowBlur = 12;
