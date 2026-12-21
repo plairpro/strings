@@ -34,6 +34,34 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
   position: absolute; top: 50%; left: 50%;
   transform: translate(-50%, -50%);
 }
+.stretch-guide {
+  position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+  pointer-events: none; user-select: none; text-align: center;
+  font-size: clamp(17px, 3vw, 23px); font-weight: 600; white-space: nowrap;
+  color: #fffdf6; text-shadow: 0 1px 4px #000, 0 2px 14px #000b;
+  animation: guide-cycle 3.6s ease-in-out infinite;
+}
+.stretch-guide svg {
+  display: block; width: min(292px, 79vw, 92vh); margin: 12px auto 0;
+  filter: drop-shadow(0 1px 2px #000c) drop-shadow(0 0 6px #0006);
+}
+.stretch-guide use { animation: guide-hand 3.6s ease-in-out infinite; }
+.stretch-guide line { transform-origin: 110px 30px; animation: guide-string 3.6s ease-in-out infinite; }
+@keyframes guide-cycle {
+  0%, 88%, 100% { opacity: 0; }
+  10%, 72% { opacity: 1; }
+}
+@keyframes guide-hand {
+  0%, 17% { transform: translateX(66px); }
+  58%, 100% { transform: translateX(0); }
+}
+@keyframes guide-string {
+  0%, 17% { transform: scaleX(.131579); }
+  58%, 100% { transform: scaleX(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .stretch-guide, .stretch-guide use, .stretch-guide line { animation: none; }
+}
 .pinch-hint {
   position: absolute; left: 50%; transform: translateX(-50%);
   bottom: calc(100% + clamp(18px, 6vh, 60px));
@@ -210,6 +238,15 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
     <video id="cameraVideo" autoplay muted playsinline></video>
     <canvas id="scene" aria-hidden="true"></canvas>
 
+    <div id="stretchGuide" class="stretch-guide" hidden>
+      Натяни струну пальцами
+      <svg viewBox="0 0 220 54" aria-hidden="true" fill="none" stroke="currentColor"
+           stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+        <line x1="34" y1="30" x2="186" y2="30" stroke="#00edf5"/>
+        <use href="#pinch"/>
+        <g transform="translate(220 0) scale(-1 1)"><use href="#pinch"/></g>
+      </svg>
+    </div>
     <div id="startScreen" class="start-screen">
       <svg class="pinch-hint" viewBox="0 -12 220 66" role="img" aria-label="Strings — зажмите струну двумя руками">
         <g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
@@ -315,6 +352,8 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
   const $ = id => document.getElementById(id);
   const stage = $("stage"), video = $("cameraVideo"), canvas = $("scene");
   const ctx = canvas.getContext("2d"), start = $("cameraStart");
+  const stretchGuide = $("stretchGuide");
+  let triedStretch = false;
   const startScreen = $("startScreen");
   const airCursor = $("airCursor");
   const noteNames = ["до", "до диез", "ре", "ми бемоль", "ми", "фа", "фа диез", "соль", "ля бемоль", "ля", "си бемоль", "си"];
@@ -365,7 +404,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
     try {
       sessionStorage.setItem("efir-session", JSON.stringify({
         strings:strings.map(({a,b,color,arp}) => ({a,b,color,arp})),
-        serial:stringSerial, cameraOn:cameraState === "on" || resumeCamera
+        serial:stringSerial, triedStretch, cameraOn:cameraState === "on" || resumeCamera
       }));
     } catch (_) {}
   }
@@ -377,6 +416,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
     let saved;
     try { saved = JSON.parse(sessionStorage.getItem("efir-session") || "null"); } catch (_) { return; }
     if (!saved) return;
+    triedStretch = saved.triedStretch === true;
     const validPoint = p => p && Number.isFinite(p.x) && Number.isFinite(p.y) &&
       p.x >= 0 && p.x <= 1 && p.y >= 0 && p.y <= 1;
     if (Array.isArray(saved.strings)) {
@@ -964,6 +1004,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
     video.pause(); video.srcObject = null;
     if (tracker) { tracker.close(); tracker = null; }
     cameraState = "off"; stage.classList.remove("camera-on");
+    stretchGuide.hidden = true;
     startScreen.hidden = false; start.hidden = false; start.classList.remove("loading");
     start.setAttribute("aria-label", "Включить камеру");
     resetTracking();
@@ -1008,6 +1049,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
       tracker = model; resetTracking();
       cameraState = "on"; startScreen.hidden = true; start.classList.remove("loading");
       saveSession();
+      stretchGuide.hidden = triedStretch || strings.length > 0;
       status("Камера включена.");
     } catch (e) {
       if (run !== cameraRun) return;
@@ -1120,6 +1162,11 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
       missingSince = 0;
       const a = normalized(found[0].pinch), b = normalized(found[1].pinch);
       if (!draft) {
+        if (!triedStretch) {
+          triedStretch = true;
+          stretchGuide.hidden = true;
+          scheduleSessionSave();
+        }
         draft = {a,b,started:now};
         for (const hand of hands.values()) hand.sides.clear();
       } else { draft.a = a; draft.b = b; }
