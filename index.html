@@ -1,0 +1,654 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#151515">
+  <title>Эфир</title>
+  <style>
+:root {
+  color-scheme: dark;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+  background: #151515;
+  color: #eeeae2;
+}
+* { box-sizing: border-box; }
+html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; }
+button, input { font: inherit; }
+button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-offset: 3px; }
+[hidden] { display: none !important; }
+#stage { position: fixed; inset: 0; overflow: hidden; background: #151515; isolation: isolate; }
+#cameraVideo, #scene { position: absolute; inset: 0; width: 100%; height: 100%; }
+#cameraVideo { object-fit: cover; transform: scaleX(-1); opacity: 0; }
+#stage.camera-on #cameraVideo { opacity: 1; }
+#scene { pointer-events: none; }
+.camera-start, .icon-button, .panel {
+  background: rgba(25, 25, 25, .66);
+  color: #eeeae2;
+  border: 1px solid rgba(255, 255, 255, .18);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+.camera-start {
+  position: absolute;
+  top: 50%; left: 50%;
+  transform: translate(-50%, -50%);
+  width: 66px; height: 66px;
+  border-radius: 50%;
+  display: grid; place-items: center;
+  color: #d7d4ce;
+}
+.camera-start:hover, .icon-button:hover { background: rgba(50, 50, 50, .78); }
+.camera-icon { width: 27px; height: 27px; }
+.error-mark, .mute-mark { display: none; }
+.camera-start.error { color: #ff987e; }
+.camera-start.error .error-mark { display: block; }
+.loading-ring { display: none; }
+.camera-start.loading .loading-ring {
+  display: block;
+  position: absolute; inset: -4px;
+  border: 2px solid rgba(255, 255, 255, .18);
+  border-top-color: #eeeae2;
+  border-radius: 50%;
+  animation: spin .9s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+.controls {
+  position: absolute;
+  top: max(14px, env(safe-area-inset-top));
+  right: max(14px, env(safe-area-inset-right));
+  display: flex; gap: 7px;
+  z-index: 2;
+}
+.control { position: relative; }
+.icon-button {
+  width: 42px; height: 42px;
+  padding: 9px;
+  border-radius: 13px;
+  display: grid; place-items: center;
+}
+.icon-button svg { width: 23px; height: 23px; }
+.icon-button[aria-expanded="true"] { border-color: #00f5ff; color: #00f5ff; }
+#volumeToggle.muted .sound-waves { display: none; }
+#volumeToggle.muted .mute-mark { display: block; }
+.panel {
+  position: absolute;
+  top: calc(100% + 9px);
+  right: 0;
+  border-radius: 15px;
+  padding: 12px;
+  background: rgba(25, 25, 25, .9);
+}
+.scale-panel { right: -49px; width: min(320px, calc(100vw - 28px)); }
+.roots { position: relative; height: 65px; }
+.root-option, .mode-option {
+  border: 1px solid rgba(255, 255, 255, .12);
+  background: rgba(255, 255, 255, .035);
+  color: #d8d5cf;
+  border-radius: 7px;
+}
+.root-option { position: absolute; top: 0; padding: 0; }
+.root-option.white-key {
+  width: 14.2857%; height: 65px; z-index: 0;
+  background: #d6d1c6; border: 1px solid #67635d; border-radius: 0 0 4px 4px;
+}
+.root-option.black-key {
+  width: 8.8571%; height: 39px; z-index: 1;
+  background: #292826; border: 1px solid #111; border-radius: 0 0 4px 4px;
+}
+.root-option.white-key[aria-pressed="true"], .root-option.black-key[aria-pressed="true"] {
+  background: #00e9ef; border-color: #7affff;
+}
+.mode-option[aria-pressed="true"] {
+  border-color: #00f5ff;
+  background: rgba(0, 245, 255, .13);
+  color: #a7ffff;
+}
+.modes { display: grid; gap: 5px; margin-top: 12px; }
+.mode-option { padding: 9px 8px; display: grid; grid-template-columns: repeat(12, 1fr); gap: 3px; }
+.mode-option span { width: 100%; aspect-ratio: 1; border-radius: 50%; background: #55524e; }
+.mode-option span.in-scale { background: #00f5ff; }
+.volume-panel { width: min(200px, calc(100vw - 28px)); padding: 13px; }
+#volume { display: block; width: 100%; margin: 0; accent-color: #00f5ff; cursor: pointer; }
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .camera-start.loading .loading-ring { animation: none; border-color: #00f5ff; }
+}
+
+</style>
+</head>
+<body>
+  <main id="stage" aria-label="Воздушная гитара">
+    <video id="cameraVideo" autoplay muted playsinline></video>
+    <canvas id="scene" aria-hidden="true"></canvas>
+
+    <button id="cameraStart" class="camera-start" type="button" aria-label="Включить камеру">
+      <svg class="camera-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <rect x="3" y="6" width="13" height="12" rx="3" stroke="currentColor" stroke-width="1.7"/>
+        <path d="m16 10 5-3v10l-5-3" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+        <path class="error-mark" d="M3 3l18 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <span class="loading-ring" aria-hidden="true"></span>
+    </button>
+
+    <div class="controls">
+      <div class="control">
+        <button id="scaleToggle" class="icon-button" type="button" aria-label="Настроить лад" aria-expanded="false" aria-controls="scalePanel">
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M3 8h18M3 12h18M3 16h18" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+            <path d="M9 15V5l9-2v10" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+            <ellipse cx="6.8" cy="16" rx="2.7" ry="1.8" fill="currentColor" transform="rotate(-18 6.8 16)"/>
+            <ellipse cx="15.8" cy="14" rx="2.7" ry="1.8" fill="currentColor" transform="rotate(-18 15.8 14)"/>
+          </svg>
+        </button>
+        <div id="scalePanel" class="panel scale-panel" role="group" aria-label="Настройка лада" hidden>
+          <div id="roots" class="roots" role="group" aria-label="Тоника"></div>
+          <div id="modes" class="modes" role="group" aria-label="Лад"></div>
+        </div>
+      </div>
+      <div class="control">
+        <button id="volumeToggle" class="icon-button" type="button" aria-label="Настроить громкость" aria-expanded="false" aria-controls="volumePanel">
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M3 9h4l5-4v14l-5-4H3z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+            <path class="sound-waves" d="M15 8a6 6 0 0 1 0 8m2-11a10 10 0 0 1 0 14" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+            <path class="mute-mark" d="m16 10 5 5m0-5-5 5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+          </svg>
+        </button>
+        <div id="volumePanel" class="panel volume-panel" hidden>
+          <input id="volume" type="range" min="0" max="100" value="65" aria-label="Громкость">
+        </div>
+      </div>
+    </div>
+    <div id="status" class="sr-only" role="status" aria-live="polite"></div>
+  </main>
+  <script>
+(() => {
+  "use strict";
+
+  const $ = id => document.getElementById(id);
+  const stage = $("stage"), video = $("cameraVideo"), canvas = $("scene");
+  const ctx = canvas.getContext("2d"), start = $("cameraStart");
+  const noteNames = ["до", "до диез", "ре", "ми бемоль", "ми", "фа", "фа диез", "соль", "ля бемоль", "ля", "си бемоль", "си"];
+  const modes = [
+    {name:"Мажор", notes:[0,2,4,5,7,9,11]},
+    {name:"Минор", notes:[0,2,3,5,7,8,10]},
+    {name:"Мажорная пентатоника", notes:[0,2,4,7,9]},
+    {name:"Минорная пентатоника", notes:[0,3,5,7,10]}
+  ];
+  const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+  const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+  const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const neon = ["#00f5ff", "#ff25ce", "#adff00", "#a165ff", "#ff572e", "#258cff"];
+  let stringSerial = 0;
+  const nextColor = () => neon[stringSerial % neon.length];
+  let settings = {root:2, mode:3, volume:65};
+  try {
+    const saved = JSON.parse(localStorage.getItem("efir-settings") || "null");
+    if (saved && Number.isInteger(saved.root) && saved.root >= 0 && saved.root < 12 &&
+        Number.isInteger(saved.mode) && saved.mode >= 0 && saved.mode < modes.length &&
+        Number.isFinite(saved.volume)) {
+      settings = {root:saved.root, mode:saved.mode, volume:clamp(saved.volume, 0, 100)};
+    }
+  } catch (_) {}
+  function saveSettings() {
+    try { localStorage.setItem("efir-settings", JSON.stringify(settings)); } catch (_) {}
+  }
+  function status(message) { $("status").textContent = message; }
+
+  let width = 1, height = 1, strings = [], sparks = [], draft = null;
+  let stream = null, tracker = null, cameraState = "off", cameraRun = 0;
+  let hands = new Map(), pinchLocked = false, missingSince = 0;
+  let lastVideoTime = -1, lastDetection = 0, lastFrame = 0, audio = null;
+  let openPanel = null;
+  const pixels = p => ({x:p.x * width, y:p.y * height});
+  const normalized = p => ({x:clamp(p.x / width, 0, 1), y:clamp(p.y / height, 0, 1)});
+  function lengthAtCreation(a, b) {
+    return Math.hypot((b.x-a.x)*width, (b.y-a.y)*height) / Math.hypot(width, height);
+  }
+  function noteFor(length) {
+    const target = 24 * (1 - clamp((length - .08) / .70, 0, 1));
+    const steps = [];
+    for (let octave = 0; octave <= 2; octave++) {
+      for (const n of modes[settings.mode].notes) {
+        const step = octave * 12 + n;
+        if (step <= 24) steps.push(step);
+      }
+    }
+    const nearest = steps.reduce((best, n) => Math.abs(n-target) < Math.abs(best-target) ? n : best, 0);
+    return 48 + settings.root + nearest;
+  }
+  function retune() { for (const s of strings) s.midi = noteFor(s.length); }
+
+  function panel(name) {
+    const names = ["scale", "volume"];
+    for (const n of names) {
+      const visible = name === n;
+      $(n + "Panel").hidden = !visible;
+      $(n + "Toggle").setAttribute("aria-expanded", String(visible));
+    }
+    openPanel = name;
+    draft = null;
+    for (const hand of hands.values()) hand.sides.clear();
+    pinchLocked = true;
+  }
+  for (const name of ["scale", "volume"]) {
+    $(name + "Toggle").addEventListener("click", () => panel(openPanel === name ? null : name));
+  }
+  document.addEventListener("pointerdown", e => {
+    if (openPanel && !e.target.closest(".control")) panel(null);
+  });
+  document.addEventListener("keydown", e => {
+    if (e.key === "Escape" && openPanel) {
+      const previous = openPanel;
+      panel(null);
+      $(previous + "Toggle").focus();
+    }
+  });
+  function updateOptions() {
+    for (const button of $("roots").children) {
+      button.setAttribute("aria-pressed", String(Number(button.dataset.index) === settings.root));
+    }
+    for (const button of $("modes").children) {
+      button.setAttribute("aria-pressed", String(Number(button.dataset.index) === settings.mode));
+    }
+  }
+  const whiteKeys = [0,2,4,5,7,9,11], blackKeys = {1:1,3:2,6:4,8:5,10:6};
+  noteNames.forEach((name, i) => {
+    const button = document.createElement("button");
+    button.type = "button"; button.className = "root-option"; button.dataset.index = i;
+    button.setAttribute("aria-label", name);
+    if (i in blackKeys) {
+      button.classList.add("black-key");
+      button.style.left = ((blackKeys[i]-.31)/7*100) + "%";
+    } else {
+      button.classList.add("white-key");
+      button.style.left = (whiteKeys.indexOf(i)/7*100) + "%";
+    }
+    button.addEventListener("click", () => {
+      settings.root = i; retune(); updateOptions(); saveSettings();
+    });
+    $("roots").append(button);
+  });
+  modes.forEach((m, i) => {
+    const button = document.createElement("button");
+    button.type = "button"; button.className = "mode-option"; button.dataset.index = i;
+    button.setAttribute("aria-label", m.name);
+    for (let n = 0; n < 12; n++) {
+      const dot = document.createElement("span");
+      dot.setAttribute("aria-hidden", "true");
+      if (m.notes.includes(n)) dot.className = "in-scale";
+      button.append(dot);
+    }
+    button.addEventListener("click", () => {
+      settings.mode = i; retune(); updateOptions(); saveSettings();
+    });
+    $("modes").append(button);
+  });
+  function updateVolume() {
+    $("volume").value = settings.volume;
+    $("volumeToggle").classList.toggle("muted", settings.volume === 0);
+    if (audio) audio.master.gain.setTargetAtTime(settings.volume / 100 * .85, audio.ac.currentTime, .02);
+  }
+  $("volume").addEventListener("input", e => {
+    settings.volume = Number(e.target.value); updateVolume(); saveSettings();
+  });
+  updateOptions(); updateVolume();
+
+  // Fractional delay synthesis with a short, fixed room response.
+  function unlockAudio() {
+    if (!audio) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      const ac = new AC(), master = ac.createGain(), wet = ac.createGain();
+      const reverb = ac.createConvolver(), compressor = ac.createDynamicsCompressor();
+      const impulse = ac.createBuffer(2, Math.floor(ac.sampleRate * 1.65), ac.sampleRate);
+      for (let ch = 0; ch < 2; ch++) {
+        const data = impulse.getChannelData(ch);
+        let low = 0;
+        for (let i = 0; i < data.length; i++) {
+          low = .68 * low + .32 * (Math.random() * 2 - 1);
+          data[i] = low * Math.pow(1-i/data.length, 2.8);
+        }
+      }
+      reverb.buffer = impulse;
+      master.gain.value = settings.volume / 100 * .85;
+      wet.gain.value = .18;
+      reverb.connect(wet); wet.connect(master);
+      master.connect(compressor); compressor.connect(ac.destination);
+      audio = {ac, master, reverb, buffers:new Map()};
+    }
+    if (audio.ac.state === "suspended") audio.ac.resume().catch(() => {});
+  }
+  function stringBuffer(midi) {
+    if (audio.buffers.has(midi)) return audio.buffers.get(midi);
+    const ac = audio.ac, rate = ac.sampleRate, freq = 440 * Math.pow(2, (midi-69)/12);
+    const delay = Math.max(2, rate/freq-.5), initial = Math.ceil(delay)+2;
+    const buffer = ac.createBuffer(1, Math.floor(rate*3.2), rate);
+    const data = buffer.getChannelData(0), noise = new Float32Array(initial);
+    for (let i = 0; i < initial; i++) noise[i] = Math.random()*2-1;
+    const pick = Math.max(1, Math.floor(initial*.22));
+    let low = 0;
+    for (let i = 0; i < initial; i++) {
+      const excitation = (noise[i]-noise[(i+pick)%initial])*.48;
+      low += .75 * (excitation-low); data[i] = low;
+    }
+    const damping = Math.exp(-1/(freq*1.65));
+    let previous = data[initial-1];
+    for (let i = initial; i < data.length; i++) {
+      const pos = i-delay, j = Math.floor(pos), fraction = pos-j;
+      const delayed = data[j]*(1-fraction) + data[j+1]*fraction;
+      data[i] = damping*(.5*delayed+.5*previous); previous = delayed;
+    }
+    const fade = Math.floor(rate*.12);
+    for (let i = 0; i < fade; i++) data[data.length-1-i] *= i/fade;
+    audio.buffers.set(midi, buffer);
+    return buffer;
+  }
+  function sound(midi, strength) {
+    if (!audio || audio.ac.state !== "running") return;
+    const ac = audio.ac, source = ac.createBufferSource(), gain = ac.createGain(), now = ac.currentTime;
+    source.buffer = stringBuffer(midi);
+    gain.gain.setValueAtTime(0, now);
+    gain.gain.linearRampToValueAtTime(.62 * strength, now+.003);
+    source.connect(gain); gain.connect(audio.master); gain.connect(audio.reverb);
+    source.onended = () => { source.disconnect(); gain.disconnect(); };
+    source.start(now);
+  }
+  function emit(p, strength, color) {
+    if (reducedMotion) return;
+    for (let i = 0; i < 10 + Math.floor(12*strength); i++) {
+      const angle = Math.random()*Math.PI*2, speed = 35+Math.random()*150*strength;
+      const life = .18+Math.random()*.38;
+      sparks.push({x:p.x,y:p.y,vx:Math.cos(angle)*speed,vy:Math.sin(angle)*speed,life,max:life,color});
+    }
+    if (sparks.length > 320) sparks.splice(0, sparks.length-320);
+  }
+  function pluck(s, t, strength, now) {
+    if (now-s.hit < 140) return;
+    s.hit = now; s.hitAt = t; s.strength = clamp(strength, .3, 1);
+    const a = pixels(s.a), b = pixels(s.b);
+    emit({x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t}, s.strength, s.color);
+    sound(s.midi, s.strength);
+  }
+  function geometry(p, s) {
+    const a = pixels(s.a), b = pixels(s.b), dx = b.x-a.x, dy = b.y-a.y;
+    const len = Math.hypot(dx,dy) || 1;
+    return {d:(dx*(p.y-a.y)-dy*(p.x-a.x))/len,
+      t:((p.x-a.x)*dx+(p.y-a.y)*dy)/(len*len)};
+  }
+  function sweep(p, hand, now) {
+    for (const s of strings) {
+      const g = geometry(p,s), prev = hand.sides.get(s);
+      if (Math.abs(g.d) < 9) continue;
+      if (prev && prev.d*g.d < 0 && now-prev.time < 800) {
+        const f = prev.d/(prev.d-g.d);
+        const cross = {x:prev.p.x+(p.x-prev.p.x)*f,y:prev.p.y+(p.y-prev.p.y)*f};
+        const t = geometry(cross,s).t;
+        if (t > .035 && t < .965) {
+          const speed = Math.abs(g.d-prev.d)/Math.max(16,now-prev.time);
+          pluck(s,t,clamp(.35+speed*.55,.35,1),now);
+        }
+      }
+      if (g.t < -.25 || g.t > 1.25) hand.sides.delete(s);
+      else hand.sides.set(s,{d:g.d,p:{...p},time:now});
+    }
+  }
+
+  const version = "0.10.14";
+  const modelUrl = "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task";
+  async function loadTracker() {
+    let failure;
+    for (const base of [
+      "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@" + version,
+      "https://unpkg.com/@mediapipe/tasks-vision@" + version
+    ]) {
+      try {
+        const {HandLandmarker, FilesetResolver} = await import(base + "/vision_bundle.mjs");
+        const files = await FilesetResolver.forVisionTasks(base + "/wasm");
+        return await HandLandmarker.createFromOptions(files, {
+          baseOptions:{modelAssetPath:modelUrl, delegate:"CPU"},
+          runningMode:"VIDEO", numHands:2,
+          minHandDetectionConfidence:.55, minHandPresenceConfidence:.5, minTrackingConfidence:.55
+        });
+      } catch (e) { failure = e; }
+    }
+    throw failure || new Error("Model unavailable");
+  }
+  function resetTracking() {
+    hands.clear(); draft = null; pinchLocked = false; missingSince = 0;
+    lastVideoTime = -1; lastDetection = 0;
+  }
+  function stopCamera() {
+    cameraRun++;
+    if (stream) {
+      for (const track of stream.getTracks()) { track.onended = null; track.stop(); }
+      stream = null;
+    }
+    video.pause(); video.srcObject = null;
+    if (tracker) { tracker.close(); tracker = null; }
+    cameraState = "off"; stage.classList.remove("camera-on");
+    start.hidden = false; start.classList.remove("loading");
+    start.setAttribute("aria-label", "Включить камеру");
+    resetTracking();
+  }
+  async function startCamera() {
+    if (cameraState === "loading") { stopCamera(); return; }
+    if (cameraState !== "off") return;
+    start.classList.remove("error");
+    if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
+      start.classList.add("error");
+      status("Для камеры нужен HTTPS или localhost.");
+      return;
+    }
+    unlockAudio();
+    const run = ++cameraRun;
+    cameraState = "loading"; start.classList.add("loading");
+    start.setAttribute("aria-label", "Отменить подключение камеры");
+    status("Подключаем камеру.");
+    try {
+      const acquired = await navigator.mediaDevices.getUserMedia({
+        audio:false, video:{facingMode:"user",width:{ideal:1280},height:{ideal:720},frameRate:{ideal:30}}
+      });
+      if (run !== cameraRun) { acquired.getTracks().forEach(t => t.stop()); return; }
+      stream = acquired;
+      for (const track of stream.getVideoTracks()) {
+        track.onended = () => { stopCamera(); status("Камера отключена."); };
+      }
+      video.srcObject = stream;
+      await video.play();
+      if (run !== cameraRun) return;
+      stage.classList.add("camera-on");
+      const model = await loadTracker();
+      if (run !== cameraRun) { model.close(); return; }
+      tracker = model; resetTracking(); strings = []; sparks = [];
+      cameraState = "on"; start.hidden = true; start.classList.remove("loading");
+      status("Камера включена.");
+    } catch (e) {
+      if (run !== cameraRun) return;
+      stopCamera(); start.classList.add("error");
+      status(e.name === "NotAllowedError" ? "Разрешите доступ к камере в браузере." :
+        e.name === "NotFoundError" ? "Камера не найдена." : "Не удалось загрузить модель или включить камеру.");
+    }
+  }
+  start.addEventListener("click", startCamera);
+
+  function videoPoint(p) {
+    const vw = video.videoWidth || 1, vh = video.videoHeight || 1;
+    const factor = Math.max(width/vw,height/vh);
+    const cropX = (vw*factor-width)/2, cropY = (vh*factor-height)/2;
+    return {x:width-(p.x*vw*factor-cropX),y:p.y*vh*factor-cropY};
+  }
+  function updateHands(result, now) {
+    const seen = new Set(), found = [];
+    const handed = result.handedness || result.handednesses || [];
+    for (let i = 0; i < result.landmarks.length; i++) {
+      const raw = result.landmarks[i];
+      let id = handed[i]?.[0]?.categoryName || "hand" + i;
+      if (seen.has(id)) id += ":" + i;
+      seen.add(id);
+      let hand = hands.get(id);
+      if (!hand) {
+        hand = {points:raw.map(p => ({x:p.x,y:p.y})),pinched:false,sides:new Map(),time:now};
+        hands.set(id,hand);
+      } else {
+        const alpha = clamp((now-hand.time)/65,.35,.9);
+        hand.points = raw.map((p,j) => ({
+          x:hand.points[j].x+(p.x-hand.points[j].x)*alpha,
+          y:hand.points[j].y+(p.y-hand.points[j].y)*alpha
+        }));
+        hand.time = now;
+      }
+      const points = hand.points.map(videoPoint);
+      const palm = Math.max(12,distance(points[0],points[9]));
+      hand.pinched = distance(points[4],points[8])/palm < (hand.pinched ? .38 : .25);
+      const pinch = {x:(points[4].x+points[8].x)/2,y:(points[4].y+points[8].y)/2};
+      found.push({hand,tip:points[8],pinch});
+    }
+    for (const [id, hand] of hands) {
+      if (!seen.has(id)) {
+        hand.sides.clear();
+        if (now-hand.time > 500) hands.delete(id);
+      }
+    }
+    if (openPanel) return;
+    const onStage = p => p.x >= 0 && p.x <= width && p.y >= 0 && p.y <= height;
+    const both = found.length === 2;
+    const twoPinches = both && found.every(v => v.hand.pinched && onStage(v.pinch));
+    if (twoPinches && !pinchLocked) {
+      missingSince = 0;
+      const a = normalized(found[0].pinch), b = normalized(found[1].pinch);
+      if (!draft) {
+        draft = {a,b,started:now};
+        for (const hand of hands.values()) hand.sides.clear();
+      } else { draft.a = a; draft.b = b; }
+    } else if (draft) {
+      if (!both) {
+        if (!missingSince) missingSince = now;
+        if (now-missingSince > 180) { draft = null; missingSince = 0; }
+      } else {
+        const length = lengthAtCreation(draft.a,draft.b);
+        if (now-draft.started >= 180 && length >= .06) {
+          if (strings.length >= 24) strings.shift();
+          strings.push({a:draft.a,b:draft.b,length,midi:noteFor(length),color:nextColor(),hit:-1e6,strength:0});
+          stringSerial++;
+          pinchLocked = true;
+        }
+        draft = null; missingSince = 0;
+        for (const hand of hands.values()) hand.sides.clear();
+        return;
+      }
+    }
+    if (both && found.every(v => !v.hand.pinched)) pinchLocked = false;
+    if (!twoPinches && !draft) {
+      for (const {hand,tip} of found) {
+        if (hand.pinched) hand.sides.clear();
+        else if (onStage(tip)) sweep(tip,hand,now);
+      }
+    }
+  }
+  function detectHands(now) {
+    if (cameraState !== "on" || !tracker || video.readyState < 2 ||
+        video.currentTime === lastVideoTime || now-lastDetection < 32) return;
+    lastVideoTime = video.currentTime; lastDetection = now;
+    try { updateHands(tracker.detectForVideo(video,performance.now()),now); }
+    catch (_) { stopCamera(); start.classList.add("error"); status("Отслеживание рук остановилось."); }
+  }
+
+  function resize() {
+    const rect = canvas.getBoundingClientRect(), ratio = Math.min(2,devicePixelRatio || 1);
+    width = Math.max(1,rect.width); height = Math.max(1,rect.height);
+    canvas.width = Math.round(width*ratio); canvas.height = Math.round(height*ratio);
+    ctx.setTransform(ratio,0,0,ratio,0,0);
+    for (const hand of hands.values()) hand.sides.clear();
+  }
+  new ResizeObserver(resize).observe(canvas);
+  resize();
+  function drawString(s, now, preview = false) {
+    const a = pixels(s.a), b = pixels(s.b), dx = b.x-a.x, dy = b.y-a.y;
+    const len = Math.hypot(dx,dy);
+    if (len < 2) return;
+    const nx = -dy/len, ny = dx/len;
+    const elapsed = Math.max(0,(now-(s.hit ?? -1e6))/1000);
+    const energy = reducedMotion ? 0 : Math.exp(-elapsed*5.2)*(s.strength || 0);
+    const wave = t => Math.sin(Math.PI*t)*Math.sin(elapsed*48)*11*energy;
+    const color = s.color || nextColor();
+    ctx.save();
+    ctx.lineCap = "round";
+    if (preview) ctx.setLineDash([4,4]);
+    ctx.beginPath();
+    for (let i = 0; i <= 36; i++) {
+      const t = i/36, v = wave(t), x = a.x+dx*t+nx*v, y = a.y+dy*t+ny*v;
+      if (!i) ctx.moveTo(x,y); else ctx.lineTo(x,y);
+    }
+    // A dark edge keeps the neon visible over a bright camera image.
+    ctx.strokeStyle = "rgba(10, 4, 25, .65)"; ctx.lineWidth = 5+energy*2; ctx.stroke();
+    ctx.strokeStyle = color; ctx.shadowColor = color;
+    ctx.globalAlpha = .27; ctx.shadowBlur = 18+12*energy; ctx.lineWidth = 7+energy*4; ctx.stroke();
+    ctx.globalAlpha = 1; ctx.shadowBlur = 9+12*energy; ctx.lineWidth = 2.2+energy*1.5; ctx.stroke();
+    ctx.shadowBlur = 0; ctx.strokeStyle = "#f5ffff"; ctx.lineWidth = .75+energy*.5; ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.strokeStyle = color; ctx.shadowColor = color; ctx.shadowBlur = 4;
+    ctx.globalAlpha = .8; ctx.lineWidth = 1;
+    ctx.beginPath();
+    const ticks = Math.min(48,Math.max(2,Math.floor(len/15)));
+    for (let i = 1; i < ticks; i++) {
+      const t = i/ticks, v = wave(t), x = a.x+dx*t+nx*v, y = a.y+dy*t+ny*v;
+      const size = i%4 === 0 ? 5 : 2.5;
+      ctx.moveTo(x-nx*size*.35,y-ny*size*.35); ctx.lineTo(x+nx*size,y+ny*size);
+    }
+    ctx.stroke(); ctx.globalAlpha = 1;
+    for (const p of [a,b]) {
+      ctx.fillStyle = color; ctx.shadowBlur = 12+energy*8;
+      ctx.beginPath(); ctx.arc(p.x,p.y,3.5,0,Math.PI*2); ctx.fill();
+      ctx.fillStyle = "#f5ffff"; ctx.shadowBlur = 0;
+      ctx.beginPath(); ctx.arc(p.x,p.y,1.5,0,Math.PI*2); ctx.fill();
+      ctx.strokeStyle = color; ctx.globalAlpha = .75;
+      ctx.beginPath(); ctx.arc(p.x,p.y,6,0,Math.PI*2); ctx.stroke(); ctx.globalAlpha = 1;
+    }
+    if (!reducedMotion && s.hitAt != null && elapsed < .38) {
+      const t = elapsed/.38, x = a.x+dx*s.hitAt, y = a.y+dy*s.hitAt;
+      ctx.globalAlpha = (1-t)*.9; ctx.strokeStyle = color; ctx.shadowBlur = 12;
+      ctx.lineWidth = 2*(1-t); ctx.beginPath(); ctx.arc(x,y,4+22*t,0,Math.PI*2); ctx.stroke();
+    }
+    ctx.restore();
+  }
+  function frame(now) {
+    const dt = Math.min(.05,Math.max(0,(now-(lastFrame || now))/1000));
+    lastFrame = now; detectHands(now); ctx.clearRect(0,0,width,height);
+    if (cameraState === "on") {
+      for (const s of strings) drawString(s,now);
+      if (draft) drawString(draft,now,true);
+      ctx.save();
+      for (const p of sparks) {
+        p.life -= dt; p.x += p.vx*dt; p.y += p.vy*dt; p.vy += 100*dt;
+        if (p.life <= 0) continue;
+        ctx.globalAlpha = p.life/p.max; ctx.strokeStyle = p.color; ctx.shadowColor = p.color;
+        ctx.shadowBlur = 8; ctx.lineWidth = 1.8;
+        ctx.beginPath(); ctx.moveTo(p.x,p.y); ctx.lineTo(p.x-p.vx*.025,p.y-p.vy*.025); ctx.stroke();
+      }
+      ctx.restore(); sparks = sparks.filter(p => p.life > 0);
+    }
+    requestAnimationFrame(frame);
+  }
+  document.addEventListener("visibilitychange", () => {
+    lastFrame = 0;
+    if (document.hidden) {
+      if (cameraState !== "off") stopCamera();
+      if (audio?.ac.state === "running") audio.ac.suspend().catch(() => {});
+      panel(null);
+    }
+  });
+  window.addEventListener("pagehide", () => {
+    if (cameraState !== "off") stopCamera();
+    if (audio?.ac.state === "running") audio.ac.suspend().catch(() => {});
+  });
+  requestAnimationFrame(frame);
+})();
+
+</script>
+</body>
+</html>
