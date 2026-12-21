@@ -251,7 +251,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
         </button>
         <div id="scalePanel" class="panel scale-panel" role="group" aria-label="Настройка лада" hidden>
           <div id="roots" class="roots" role="group" aria-label="Тоника"></div>
-          <div class="shift-row"><span id="shiftLabel">Полутоны</span>
+          <div class="shift-row"><span id="shiftLabel">Октавы</span>
             <div id="shift" role="group" aria-labelledby="shiftLabel"></div>
           </div>
           <div id="modes" class="modes" role="group" aria-label="Лад"></div>
@@ -317,13 +317,13 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
   let stringSerial = 0;
   const nextColor = () => neon[stringSerial % neon.length];
   const controls = ["volume","tone","drive","echo","room"];
-  let settings = {bpm:108, shift:0, root:2, mode:3, volume:65, room:12, tone:50, drive:0, echo:0};
+  let settings = {bpm:108, octave:0, root:2, mode:3, volume:65, room:12, tone:50, drive:0, echo:0};
   try {
     const saved = JSON.parse(localStorage.getItem("efir-settings") || "null");
     if (saved && Number.isInteger(saved.root) && saved.root >= 0 && saved.root < 12 &&
         Number.isInteger(saved.mode) && saved.mode >= 0 && saved.mode < modes.length &&
         Number.isFinite(saved.volume)) {
-      if (Number.isInteger(saved.shift) && Math.abs(saved.shift) <= 2) settings.shift = saved.shift;
+      if (Number.isInteger(saved.octave) && Math.abs(saved.octave) <= 2) settings.octave = saved.octave;
       if (Number.isInteger(saved.bpm)) settings.bpm=clamp(saved.bpm,60,180);
       settings.root = saved.root; settings.mode = saved.mode;
       for (const key of controls) if (Number.isFinite(saved[key])) settings[key] = clamp(saved[key],0,100);
@@ -394,7 +394,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
       }
     }
     const nearest = steps.reduce((best, n) => Math.abs(n-target) < Math.abs(best-target) ? n : best, 0);
-    return 48 + settings.root + nearest + settings.shift;
+    return 48 + settings.root + nearest + 12 * settings.octave;
   }
   function retune() { for (const s of strings) s.midi = noteFor(s.length); }
 
@@ -448,13 +448,13 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
     button.dataset.step = step;
     button.textContent = step > 0 ? "+" + step : String(step).replace("-", "−");
     button.addEventListener("click", () => {
-      settings.shift = step; retune(); updateOptions(); saveSettings();
+      settings.octave = step; retune(); updateOptions(); saveSettings();
     });
     $("shift").append(button);
   }
   function updateOptions() {
     for (const button of $("shift").children) {
-      button.setAttribute("aria-pressed", String(Number(button.dataset.step) === settings.shift));
+      button.setAttribute("aria-pressed", String(Number(button.dataset.step) === settings.octave));
     }
     for (const button of $("roots").children) {
       button.setAttribute("aria-pressed", String(Number(button.dataset.index) === settings.root));
@@ -696,12 +696,12 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
   });
   function arpNotes(s) {
     const a=s.arp, scale=modes[settings.mode].notes;
-    const root=48+settings.root+settings.shift;
+    const root=48+settings.root+12*settings.octave;
     const steps=scale.map(n=>(root+n-s.midi+120)%12).sort((a,b)=>a-b);
     const intervals=a.pattern===2 ? steps : (a.pattern===0?[0,2,4]:[0,2,4,6]).map(i=>steps[i%steps.length]+12*Math.floor(i/steps.length));
     const notes=[];
     for(let o=0;o<a.oct;o++)for(const n of intervals)notes.push(s.midi+n+12*o);
-    return [...new Set(notes)].sort((a,b)=>a-b);
+    return [...new Set(notes)].filter(n=>n<=127).sort((a,b)=>a-b);
   }
   function arpStep(s) {
     const notes=arpNotes(s), n=notes.length, dir=s.arp.dir;
