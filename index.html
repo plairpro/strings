@@ -34,6 +34,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
   position: absolute; top: 50%; left: 50%;
   transform: translate(-50%, -50%);
 }
+.audio-unlock { position:absolute; left:50%; bottom: max(28px, env(safe-area-inset-bottom)); transform:translateX(-50%); z-index:5; border:1px solid #00e4ed; border-radius:12px; padding:12px 18px; background:#192d2e; color:#b6f5f5; font:600 15px system-ui; }
 .stretch-guide {
   position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
   pointer-events: none; user-select: none; text-align: center;
@@ -239,6 +240,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
     <video id="cameraVideo" autoplay muted playsinline></video>
     <canvas id="scene" aria-hidden="true"></canvas>
 
+    <button id="audioUnlock" class="audio-unlock" type="button" hidden>Включить звук</button>
     <div id="stretchGuide" class="stretch-guide" hidden>
       <span data-en="Stretch the string with your fingers">Натяни струну пальцами</span>
       <svg viewBox="0 0 220 54" aria-hidden="true" fill="none" stroke="currentColor"
@@ -362,6 +364,8 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
   const stage = $("stage"), video = $("cameraVideo"), canvas = $("scene");
   const ctx = canvas.getContext("2d"), start = $("cameraStart");
   const stretchGuide = $("stretchGuide");
+  const audioUnlock = $("audioUnlock");
+  audioUnlock.textContent = tr("Включить звук", "Enable sound");
   let triedStretch = false;
   const startScreen = $("startScreen");
   const airCursor = $("airCursor");
@@ -660,9 +664,15 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
         }
       }
       audio = effects(ac, impulse);
+      ac.addEventListener("statechange", syncAudioUnlock);
     }
-    if (audio.ac.state === "suspended") audio.ac.resume().catch(() => {});
+    if (audio.ac.state !== "running" && audio.ac.state !== "closed") audio.ac.resume().catch(() => {}).finally(syncAudioUnlock);
+    syncAudioUnlock();
   }
+  function syncAudioUnlock() {
+    audioUnlock.hidden = document.hidden || cameraState !== "on" || audio?.ac.state === "running";
+  }
+  audioUnlock.addEventListener("click", unlockAudio);
   function stringBuffer(midi) {
     if (audio.buffers.has(midi)) return audio.buffers.get(midi);
     const ac = audio.ac, rate = ac.sampleRate, freq = 440 * Math.pow(2, (midi-69)/12);
@@ -1014,7 +1024,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
     video.pause(); video.srcObject = null;
     if (tracker) { tracker.close(); tracker = null; }
     cameraState = "off"; stage.classList.remove("camera-on");
-    stretchGuide.hidden = true;
+    stretchGuide.hidden = true; audioUnlock.hidden = true;
     startScreen.hidden = false; start.hidden = false; start.classList.remove("loading");
     start.setAttribute("aria-label", tr("Включить камеру", "Turn on camera"));
     resetTracking();
@@ -1057,7 +1067,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
       const model = await loadTracker();
       if (run !== cameraRun) { model.close(); return; }
       tracker = model; resetTracking();
-      cameraState = "on"; startScreen.hidden = true; start.classList.remove("loading");
+      cameraState = "on"; syncAudioUnlock(); startScreen.hidden = true; start.classList.remove("loading");
       saveSession();
       stretchGuide.hidden = triedStretch || strings.length > 0;
       status(tr("Камера включена.", "Camera is on."));
@@ -1353,7 +1363,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
         silenceVoices();
         if (audio.ac.state === "running") {
           audio.ac.suspend().then(() => {
-            if (!document.hidden && audio?.ac.state === "suspended") audio.ac.resume().catch(() => {});
+            if (!document.hidden && audio && audio.ac.state !== "running" && audio.ac.state !== "closed") audio.ac.resume().catch(() => {}).finally(syncAudioUnlock);
           }).catch(() => {});
         }
       }
