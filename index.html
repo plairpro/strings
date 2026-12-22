@@ -881,7 +881,6 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
     }
     if (sparks.length > 320) sparks.splice(0, sparks.length-320);
   }
-  let playedNotes = 0;
   function pluck(s, t, strength, now, direction) {
     s.pull = null;
     if (now-s.hit < 100) return;
@@ -890,10 +889,6 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
     const a = pixels(s.a), b = pixels(s.b);
     emit({x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t}, s.strength, s.color);
     sound(s.midi, s.strength);
-    if (audio?.ac.state === "running") {
-      playedNotes++;
-      window.PLAIR?.score(playedNotes);
-    }
   }
   function geometry(p, s) {
     const a = pixels(s.a), b = pixels(s.b), dx = b.x-a.x, dy = b.y-a.y;
