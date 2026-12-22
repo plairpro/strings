@@ -909,7 +909,8 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
   function moveEndpoint(grab, p) {
     const s = grab.string, next = normalized(p), other = s[grab.end === "a" ? "b" : "a"];
     const length = lengthAtCreation(next, other);
-    if (length < .06) return;
+    grab.deleting = length < .075;
+    if (grab.deleting) return;
     s[grab.end] = next; s.length = length; s.midi = noteFor(length);
     scheduleSessionSave();
   }
@@ -1133,7 +1134,20 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
     }
     for (const {hand,pinch,startedPinch} of found) {
       if (!hand.pinched || (hand.grab && !strings.includes(hand.grab.string))) {
-        if (hand.grab) hand.sides.clear();
+        if (hand.grab) {
+          hand.sides.clear();
+          const removed = hand.grab.string;
+          if (!hand.pinched && hand.grab.deleting && strings.includes(removed)) {
+            strings.splice(strings.indexOf(removed), 1);
+            if (selected === removed) selected = null;
+            for (const voice of voices) if (voice.owner === removed) {
+              try { voice.source.stop(); } catch (_) {}
+            }
+            emit(pixels(removed[hand.grab.end]), .35, "#ff586f");
+            saveSession();
+            status(tr("Струна удалена.", "String deleted."));
+          }
+        }
         hand.grab = null; hand.pending = null; hand.middle = null;
       }
       if (startedPinch && !draft && !overControls.has(hand) && onStage(pinch)) {
@@ -1268,8 +1282,18 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
       const harmonic = .23*Math.sin(2*Math.PI*at)*Math.sin(2*Math.PI*t)*Math.cos(2*phase);
       return s.direction*amplitude*energy*(transient*shape+(1-transient)*(fundamental+harmonic));
     };
-    const color = s.color || nextColor();
+    const deleting = [...hands.values()].some(h => h.grab?.string === s && h.grab.deleting);
+    const color = deleting ? "#ff586f" : (s.color || nextColor());
     ctx.save();
+    if ([...hands.values()].some(h => h.grab?.string === s)) {
+      ctx.font = '600 13px system-ui, sans-serif';
+      ctx.textAlign = "center"; ctx.lineWidth = 4;
+      ctx.strokeStyle = "rgba(10,4,25,.9)";
+      const help = deleting ? tr("Отпусти, чтобы удалить", "Release to delete") : tr("Сведи концы, чтобы удалить", "Bring ends together to delete");
+      ctx.strokeText(help, (a.x+b.x)/2, Math.max(20, Math.min(a.y,b.y)-27));
+      ctx.fillStyle = deleting ? "#ff8493" : "#fff";
+      ctx.fillText(help, (a.x+b.x)/2, Math.max(20, Math.min(a.y,b.y)-27));
+    }
     ctx.lineCap = "round";
     if (preview) ctx.setLineDash([4,4]);
     ctx.beginPath();
