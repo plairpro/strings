@@ -198,6 +198,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
 .sound-row:has(input.air-hover) { background: rgba(24, 56, 59, .82); }
 .sound-row input.air-hover { outline: none; }
 .sound-row input { grid-column: 1 / -1; display: block; width: 100%; height: 28px; margin: 0; accent-color: #00f5ff; cursor: pointer; }
+#status.is-error { position: fixed; z-index: 4; left: 50%; bottom: max(28px, env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(320px, 85vw); height: auto; clip: auto; overflow: visible; white-space: normal; margin: 0; padding: 10px 14px; border-radius: 10px; text-align: center; background: rgba(25,25,25,.92); color: #eeeae2; font: 500 14px/1.4 system-ui; }
 .sr-only {
   position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
   overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
@@ -405,7 +406,10 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
   function saveSettings() {
     try { localStorage.setItem("efir-settings", JSON.stringify(settings)); } catch (_) {}
   }
-  function status(message) { $("status").textContent = message; }
+  function status(message) {
+    const el = $("status"); el.textContent = message;
+    el.classList.toggle("is-error", start.classList.contains("error"));
+  }
 
   let width = 1, height = 1, strings = [], sparks = [], draft = null;
   let stream = null, tracker = null, cameraState = "off", cameraRun = 0;
@@ -653,7 +657,16 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
   }
 
   // Fractional delay synthesis with a short, fixed room response.
+  function setPlaybackSession() {
+    // WebKit can mute Web Audio in silent mode even while AudioContext is running.
+    const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+      (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    if (ios && navigator.audioSession) {
+      try { navigator.audioSession.type = "playback"; } catch (_) {}
+    }
+  }
   function unlockAudio() {
+    setPlaybackSession();
     if (!audio) {
       const AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return;
@@ -1096,6 +1109,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
       }
       video.srcObject = stream;
       await video.play();
+      setPlaybackSession();
       if (run !== cameraRun) return;
       stage.classList.add("camera-on");
       const model = await loadTracker();
@@ -1403,6 +1417,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
   }
   function resumeSession() {
     if (document.hidden) return;
+    setPlaybackSession();
     if (cameraState === "on" && stream?.getVideoTracks().some(t => t.readyState === "ended")) {
       stopCamera(); resumeCamera = true;
     }
