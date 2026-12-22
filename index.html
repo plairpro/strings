@@ -66,11 +66,11 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
 .pinch-hint {
   position: absolute; left: 50%; transform: translateX(-50%);
   bottom: calc(100% + clamp(18px, 6vh, 60px));
-  width: min(238px, 74vw, 52vh); color: #eeeae2; user-select: none;
+  width: min(195px, 70vw, 46vh); color: #eeeae2; user-select: none;
 }
 .pinch-hint text {
-  font: 400 16px -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
-  letter-spacing: .35px;
+  font: 400 19px -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+  letter-spacing: 1.15px;
 }
 .camera-start {
   position: relative; width: 66px; height: 66px;
@@ -86,7 +86,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
 
 @media (max-height: 360px) {
   .start-screen { top: 60%; }
-  .pinch-hint { bottom: calc(100% + 10px); width: min(174px, 74vw, 52vh); }
+  .pinch-hint { bottom: calc(100% + 10px); width: min(150px, 70vw, 46vh); }
 }
 .camera-icon { width: 27px; height: 27px; }
 .error-mark, .mute-mark { display: none; }
@@ -193,6 +193,9 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
 .sound-row { display: grid; grid-template-columns: auto 1fr; align-items: baseline; font: 500 13px system-ui; }
 .sound-row + .sound-row { margin-top: 8px; }
 .sound-row span { justify-self: end; font: 12px system-ui; color: #b6b5b2; }
+.sound-row { border-radius: 8px; margin-left: -6px; margin-right: -6px; padding: 3px 6px; transition: background-color .14s; }
+.sound-row:has(input.air-hover) { background: rgba(24, 56, 59, .82); }
+.sound-row input.air-hover { outline: none; }
 .sound-row input { grid-column: 1 / -1; display: block; width: 100%; height: 28px; margin: 0; accent-color: #00f5ff; cursor: pointer; }
 .sr-only {
   position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
@@ -260,7 +263,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
           <use href="#pinch" transform="translate(220 0) scale(-1 1)"/>
           <path d="M34 30 H85 C105 30 117 37 117 47 C117 57 101 57 101 47 A3.5 3.5 0 0 0 94 47 C94 65 124 66 124 47 C124 27 96 33 96 13 C96 -6 126 -5 126 13 A3.5 3.5 0 0 1 119 13 C119 3 103 3 103 13 C103 23 115 30 135 30 H186"/>
         </g>
-        <text x="110" y="88" text-anchor="middle" fill="currentColor">Strings</text>
+        <text x="110" y="88" text-anchor="middle" fill="currentColor">STRINGS</text>
       </svg>
       <button id="cameraStart" class="camera-start" type="button" aria-label="Включить камеру" data-aria-en="Turn on camera">
       <svg class="camera-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -981,6 +984,16 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
   function updateAirControls(found, now) {
     const overControls = new Set();
     let pointer = null;
+    const locked = airTarget && airTarget.matches(".sound-row input") && now-airSince >= 700 && airTarget.isConnected;
+    const lockedItem = locked && found.find(item => item.hand === airHand);
+    if (lockedItem && lockedItem.pointing && !lockedItem.hand.pinched && !lockedItem.hand.grab) {
+      const r = airTarget.getBoundingClientRect();
+      const p = lockedItem.tip;
+      if (p.x >= r.left-32 && p.x <= r.right+32 && p.y >= r.top-40 && p.y <= r.bottom+40) {
+        pointer = {target:airTarget, tip:p, hand:lockedItem.hand};
+        overControls.add(lockedItem.hand);
+      }
+    }
     for (const item of found) {
       const {hand,tip,pointing} = item;
       const element = document.elementFromPoint(tip.x,tip.y);
@@ -989,7 +1002,10 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
       const target = element.closest(".controls button, .sound-row input");
       if (!pointer && target && pointing && !hand.pinched && !hand.grab) pointer = {target,tip,hand};
     }
-    if (!pointer) { resetAirPointer(); return overControls; }
+    if (!pointer) {
+      if (locked && !lockedItem && now-airLast < 300) return overControls;
+      resetAirPointer(); return overControls;
+    }
     const {target,tip} = pointer;
     if (target !== airTarget || pointer.hand !== airHand || (target.id==="erase" && now-airLast>220)) {
       resetAirPointer(); airTarget = target; airSince = now;
