@@ -35,6 +35,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
   position: absolute; top: 50%; left: 50%;
   transform: translate(-50%, -50%);
 }
+.audio-retry { width:100%; min-height:42px; margin:4px 0; border:1px solid #00e4ed66; border-radius:9px; background:#00e4ed18; color:#b6f5f5; }
 .audio-unlock { position:absolute; left:50%; bottom: max(28px, env(safe-area-inset-bottom)); transform:translateX(-50%); z-index:5; border:1px solid #00e4ed; border-radius:12px; padding:12px 18px; background:#192d2e; color:#b6f5f5; font:600 15px system-ui; }
 .stretch-guide {
   position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
@@ -653,7 +654,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
       set(output.gain,settings.volume === 0 ? 0 : 1);
     }
     apply(true);
-    return {ac,input,apply,resetTails,buffers:new Map()};
+    return {ac,input,compressor,apply,resetTails,buffers:new Map()};
   }
 
   // Fractional delay synthesis with a short, fixed room response.
@@ -664,6 +665,23 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
     if (ios && navigator.audioSession) {
       try { navigator.audioSession.type = "playback"; } catch (_) {}
     }
+  }
+  let lastClock = -1, stalled = false;
+  function resumeSound() {
+    if (!audio || document.hidden) return;
+    const {ac, player} = audio;
+    if (ac.state === "suspended" || ac.state === "interrupted")
+      ac.resume().catch(syncAudioUnlock);
+    if (player?.paused) player.play().catch(() => useSpeakers(ac));
+    syncAudioUnlock();
+  }
+  function useSpeakers(ac) {
+    if (audio?.ac !== ac || !audio.player) return;
+    audio.player.srcObject = null;
+    audio.player = null;
+    audio.compressor.disconnect();
+    audio.compressor.connect(ac.destination);
+    syncAudioUnlock();
   }
   function unlockAudio() {
     setPlaybackSession();
@@ -683,13 +701,62 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
       audio = effects(ac, impulse);
       ac.addEventListener("statechange", syncAudioUnlock);
     }
-    if (audio.ac.state !== "running" && audio.ac.state !== "closed") audio.ac.resume().catch(() => {}).finally(syncAudioUnlock);
+    resumeSound();
     syncAudioUnlock();
   }
   function syncAudioUnlock() {
-    audioUnlock.hidden = document.hidden || cameraState !== "on" || audio?.ac.state === "running";
+    audioUnlock.hidden = document.hidden || cameraState !== "on" || (audio?.ac.state === "running" && !stalled && !audio.player?.paused);
   }
-  audioUnlock.addEventListener("click", unlockAudio);
+  // A camera gesture cannot grant browser audio activation. Retry on an actual tap.
+  function checkSound() {
+    if (document.hidden || cameraState !== "on") return;
+    if (stalled || audio?.ac.state === "closed" || audio?.ac.state === "interrupted") {
+      const old = audio;
+      if (old.player) old.player.srcObject = null;
+      old.ac.close().catch(()=>{});
+      voices.clear(); nextBeat = 0;
+      for (const s of strings) s.pulses = [];
+      audio = null; stalled = false; lastClock = -1;
+    }
+    unlockAudio();
+    if (!audio) return;
+    const {ac, compressor} = audio;
+    // Use the media playback route on phones where direct Web Audio stays silent.
+    if (navigator.maxTouchPoints && ac.createMediaStreamDestination && !audio.player) {
+      try {
+        const sink = ac.createMediaStreamDestination();
+        const player = audio.player = document.createElement("audio");
+        player.srcObject = sink.stream;
+        compressor.disconnect();
+        compressor.connect(sink);
+        player.play().catch(() => useSpeakers(ac));
+      } catch (_) { useSpeakers(ac); }
+    }
+    if (!settings.volume) {
+      settings.volume = 35; $("volume").value = 35; updateSound(); saveSettings();
+    }
+    const preview = () => {
+      if (!document.hidden && audio?.ac === ac && cameraState === "on")
+        sound(strings[0]?.midi ?? 67, .65);
+      syncAudioUnlock();
+    };
+    if (ac.state === "running") preview();
+    else ac.resume().then(preview, syncAudioUnlock);
+  }
+  audioUnlock.addEventListener("click", checkSound);
+  const retry = document.createElement("button");
+  retry.type = "button";
+  retry.className = "audio-retry";
+  retry.textContent = tr("Включить и проверить звук", "Enable and test sound");
+  if (navigator.maxTouchPoints) $("volumePanel").append(retry);
+  retry.addEventListener("click", e => { if (e.isTrusted) checkSound(); });
+  setInterval(() => {
+    if (!audio || document.hidden || cameraState !== "on") { lastClock = -1; return; }
+    const {ac} = audio;
+    stalled = ac.state === "running" && ac.currentTime === lastClock;
+    lastClock = ac.currentTime;
+    syncAudioUnlock();
+  }, 1000);
   function stringBuffer(midi) {
     if (audio.buffers.has(midi)) return audio.buffers.get(midi);
     const ac = audio.ac, rate = ac.sampleRate, freq = 440 * Math.pow(2, (midi-69)/12);
@@ -1087,7 +1154,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
       status(tr("Для камеры нужен HTTPS или localhost.", "Camera access requires HTTPS or localhost."));
       return;
     }
-    unlockAudio();
+    try { unlockAudio(); } catch (_) { syncAudioUnlock(); }
     const run = ++cameraRun;
     cameraState = "loading"; start.classList.add("loading");
     start.setAttribute("aria-label", tr("Отменить подключение камеры", "Cancel camera setup"));
@@ -1117,7 +1184,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
       const model = await loadTracker();
       if (run !== cameraRun) { model.close(); return; }
       tracker = model; resetTracking();
-      cameraState = "on"; syncAudioUnlock(); startScreen.hidden = true; start.classList.remove("loading");
+      cameraState = "on"; resumeSound(); syncAudioUnlock(); startScreen.hidden = true; start.classList.remove("loading");
       saveSession();
       stretchGuide.hidden = triedStretch || strings.length > 0;
       status(tr("Камера включена.", "Camera is on."));
@@ -1427,7 +1494,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
       resumeCamera = false; recoveryAttempted = true;
       startCamera();
     }
-    if (audio?.ac.state === "suspended") audio.ac.resume().catch(() => {});
+    resumeSound();
   }
   document.addEventListener("visibilitychange", () => {
     lastFrame = 0;
@@ -1449,9 +1516,9 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
     }
   });
   // Some browsers require a fresh interaction before resuming audio.
-  for (const event of ["pointerdown", "keydown"]) {
+  for (const event of ["pointerdown", "touchend", "keydown"]) {
     document.addEventListener(event, () => {
-      if (!document.hidden && audio?.ac.state === "suspended") audio.ac.resume().catch(() => {});
+      if (cameraState === "on") resumeSound();
     });
   }
   window.addEventListener("pagehide", e => {
@@ -1475,4 +1542,3 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
 </script>
 </body>
 </html>
-
