@@ -754,14 +754,16 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
     const chips=$("arpStrings");
     if (chips.children.length!==strings.length) {
       chips.replaceChildren();
-      for (const s of strings) {
+      for (let i=0; i<strings.length; i++) {
         const b=document.createElement("button");
-        b.type="button"; b.style.color=s.color;
-        b.addEventListener("click",()=>selectArp(s)); chips.append(b);
+        b.type="button";
+        b.addEventListener("click",()=>{ if (strings[i]) selectArp(strings[i]); });
+        chips.append(b);
       }
     }
     strings.forEach((s,i)=>{
       const b=chips.children[i];
+      b.style.color=s.color;
       b.textContent=(s.arp?.on?"● ":"")+pitchLabel(s.midi);
       b.setAttribute("aria-pressed",String(s===selected));
     });
@@ -1473,3 +1475,4 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
 </script>
 </body>
 </html>
+
