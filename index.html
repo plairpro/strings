@@ -657,11 +657,32 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
     return {ac,input,compressor,apply,resetTails,buffers:new Map()};
   }
 
-  // Fractional delay synthesis with a short, fixed room response.
+  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  // Keep the iOS media session active without routing live strings through
+  // a buffered media stream. The WAV contains one second of digital silence.
+  let mediaSessionPlayer;
+  function startMediaSession() {
+    if (!ios || document.hidden) return;
+    try {
+      if (!mediaSessionPlayer) {
+        const wav = new Uint8Array(44 + 16000);
+        const header = new DataView(wav.buffer);
+        for (const [offset, text] of [[0,"RIFF"], [8,"WAVEfmt "], [36,"data"]])
+          for (let i = 0; i < text.length; i++) wav[offset+i] = text.charCodeAt(i);
+        for (const [offset, value] of [[4,wav.length-8],[16,16],[24,8000],[28,16000],[40,16000]])
+          header.setUint32(offset, value, true);
+        for (const [offset, value] of [[20,1],[22,1],[32,2],[34,16]])
+          header.setUint16(offset, value, true);
+        mediaSessionPlayer = new Audio(URL.createObjectURL(new Blob([wav], {type:"audio/wav"})));
+        mediaSessionPlayer.loop = true;
+        mediaSessionPlayer.addEventListener("playing", syncAudioUnlock);
+        mediaSessionPlayer.addEventListener("pause", syncAudioUnlock);
+      }
+      if (mediaSessionPlayer.paused) mediaSessionPlayer.play().catch(syncAudioUnlock);
+    } catch (_) { /* Direct Web Audio remains available. */ }
+  }
   function setPlaybackSession() {
-    // WebKit can mute Web Audio in silent mode even while AudioContext is running.
-    const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
-      (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
     if (ios && navigator.audioSession) {
       try { navigator.audioSession.type = "playback"; } catch (_) {}
     }
@@ -669,6 +690,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
   let lastClock = -1, stalled = false;
   function resumeSound() {
     if (!audio || document.hidden) return;
+    if (cameraState === "on") startMediaSession();
     const {ac, player} = audio;
     if (ac.state === "suspended" || ac.state === "interrupted")
       ac.resume().catch(syncAudioUnlock);
@@ -685,6 +707,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
   }
   function unlockAudio() {
     setPlaybackSession();
+    startMediaSession();
     if (!audio) {
       const AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return;
@@ -705,7 +728,8 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
     syncAudioUnlock();
   }
   function syncAudioUnlock() {
-    audioUnlock.hidden = document.hidden || cameraState !== "on" || (audio?.ac.state === "running" && !stalled && !audio.player?.paused);
+    audioUnlock.hidden = document.hidden || cameraState !== "on" ||
+      (audio?.ac.state === "running" && !stalled && (audio.player ? !audio.player.paused : !mediaSessionPlayer?.paused));
   }
   // A camera gesture cannot grant browser audio activation. Retry on an actual tap.
   function checkSound() {
@@ -1132,6 +1156,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
     return overControls;
   }
   function stopCamera() {
+    mediaSessionPlayer?.pause();
     cameraRun++;
     if (stream) {
       for (const track of stream.getTracks()) { track.onended = null; track.stop(); }
@@ -1499,6 +1524,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
   document.addEventListener("visibilitychange", () => {
     lastFrame = 0;
     if (document.hidden) {
+      mediaSessionPlayer?.pause();
       flushLiveScore();
       saveSession();
       panel(null); resetTracking(); pinchLocked = true;
