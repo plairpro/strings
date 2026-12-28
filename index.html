@@ -808,7 +808,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
   }
   const defaults = {dir:0, rate:8, oct:1, pattern:0};
   const arpOptions = {
-    dir:[[0,"↑",tr("Вверх", "Up")],[1,"↓",tr("Вниз", "Down")],[2,"↕",tr("Вверх-вниз", "Up and down")],[3,"⇄",tr("От краёв к центру", "Outside in")],[4,tr("Случ.", "Rand."),tr("Случайно", "Random")]],
+    dir:[[0,"↑",tr("Вверх", "Up")],[1,"↓",tr("Вниз", "Down")],[2,"↕︎",tr("Вверх-вниз", "Up and down")],[3,"⇄",tr("От краёв к центру", "Outside in")],[4,tr("Случ.", "Rand."),tr("Случайно", "Random")]],
     rate:[[4,"1/4"],[8,"1/8"],[16,"1/16"]],
     oct:[[1,"1"],[2,"2"],[3,"3"]],
     pattern:[[0,tr("Трезвучие", "Triad")],[1,tr("Септаккорд", "Seventh chord")],[2,tr("Гамма", "Scale")]]
@@ -830,6 +830,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
     arp.on = dir === undefined ? !arp.on : true;
     if (dir !== undefined) arp.dir = dir;
     s.index=0; s.pulses=[];
+    if (arp.on) prewarmArp(s);
     if (!arp.on) for (const v of voices) if (v.owner===s) {
       const now=audio.ac.currentTime;
       v.gain.gain.cancelScheduledValues(now);
@@ -871,6 +872,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
     if(name){b.title=name;b.setAttribute("aria-label",name)}
     b.addEventListener("click",()=>{
       (selected?.arp || defaults)[key]=value;
+      if (selected) prewarmArp(selected);
       if(selected) selected.index=0;
       renderArp(); saveSession();
     });
@@ -889,12 +891,31 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
     for(let o=0;o<a.oct;o++)for(const n of intervals)notes.push(s.midi+n+12*o);
     return [...new Set(notes)].filter(n=>n<=127).sort((a,b)=>a-b);
   }
+  // Prepare note buffers outside the scheduler so new arpeggios do not
+  // synthesize multiple 3-second samples on the same frame.
+  const prewarmQueue = new Set();
+  let prewarmTimer = 0;
+  function prewarmArp(s) {
+    if (!audio || !s?.arp?.on) return;
+    for (const note of arpNotes(s)) if (!audio.buffers.has(note)) prewarmQueue.add(note);
+    if (!prewarmTimer && prewarmQueue.size) prewarmTimer = setTimeout(prewarmNext, 0);
+  }
+  function prewarmNext() {
+    prewarmTimer = 0;
+    if (!audio || document.hidden) { prewarmQueue.clear(); return; }
+    const note = prewarmQueue.values().next().value;
+    if (note === undefined) return;
+    prewarmQueue.delete(note);
+    if (!audio.buffers.has(note)) stringBuffer(note);
+    if (prewarmQueue.size) prewarmTimer = setTimeout(prewarmNext, 20);
+  }
   function arpStep(s) {
     const notes=arpNotes(s), n=notes.length, dir=s.arp.dir;
+    if (!n) return {midi:s.midi,pos:.5};
     const i=s.index || 0, j=i%n;
     s.index=i+1;
-    const k=[j,n-1-j,n-1-Math.abs(i%(2*n-2)-(n-1)),j%2?n-1-(j>>1):j>>1,Math.floor(Math.random()*n)][dir];
-    return {midi:notes[k],pos:k/(n-1)};
+    const k=[j,n-1-j,n === 1 ? 0 : n-1-Math.abs(i%(2*n-2)-(n-1)),j%2?n-1-(j>>1):j>>1,Math.floor(Math.random()*n)][dir];
+    return {midi:notes[k],pos:n>1?k/(n-1):.5};
   }
   function scheduleArp() {
     if(document.hidden || cameraState!=="on" || audio?.ac.state!=="running") {nextBeat=0;return}
@@ -944,7 +965,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
       ctx.beginPath();ctx.arc(x,y,13,-Math.PI/2,Math.PI*(2*Math.min(1,(h.last-h.start)/700)-.5));ctx.stroke();
     }
     if(s.arp?.on) {
-      ctx.shadowColor=s.color;ctx.shadowBlur=10;
+      ctx.shadowColor=s.color;ctx.shadowBlur=mobileRender ? 0 : 10;
       ctx.beginPath();ctx.arc(x,y,4,0,Math.PI*2);ctx.fill();
       const now=audio?.ac.currentTime??0;
       s.pulses=(s.pulses||[]).filter(p=>now-p.time<p.duration);
@@ -952,7 +973,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
         if(p.time>now)continue;
         const u=(now-p.time)/p.duration;
         const t=reducedMotion ? .5 : (p.reverse?1-u:u);
-        ctx.globalAlpha=1-u*.7;ctx.fillStyle="#fff";ctx.shadowBlur=15;
+        ctx.globalAlpha=1-u*.7;ctx.fillStyle="#fff";ctx.shadowBlur=mobileRender ? 0 : 15;
         ctx.beginPath();ctx.arc(a.x+(b.x-a.x)*t,a.y+(b.y-a.y)*t,4,0,Math.PI*2);ctx.fill();
       }
     }
@@ -1372,16 +1393,17 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
       else sweep(tip,hand,now);
     }
   }
+  const mobileRender = navigator.maxTouchPoints > 0 && Math.min(screen.width, screen.height) < 900;
   function detectHands(now) {
     if (document.hidden || cameraState !== "on" || !tracker || video.readyState < 2 ||
-        video.currentTime === lastVideoTime || now-lastDetection < 32) return;
+        video.currentTime === lastVideoTime || now-lastDetection < (mobileRender ? 45 : 32)) return;
     lastVideoTime = video.currentTime; lastDetection = now;
     try { updateHands(tracker.detectForVideo(video,performance.now()),now); }
     catch (_) { stopCamera(); start.classList.add("error"); status(tr("Отслеживание рук остановилось.", "Hand tracking stopped.")); }
   }
 
   function resize() {
-    const rect = canvas.getBoundingClientRect(), ratio = Math.min(2,devicePixelRatio || 1);
+    const rect = canvas.getBoundingClientRect(), ratio = Math.min(mobileRender ? 1 : 2,devicePixelRatio || 1);
     width = Math.max(1,rect.width); height = Math.max(1,rect.height);
     canvas.width = Math.round(width*ratio); canvas.height = Math.round(height*ratio);
     ctx.setTransform(ratio,0,0,ratio,0,0);
@@ -1446,11 +1468,11 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
     // A dark edge keeps the neon visible over a bright camera image.
     ctx.strokeStyle = "rgba(10, 4, 25, .65)"; ctx.lineWidth = 5+energy*2; ctx.stroke();
     ctx.strokeStyle = color; ctx.shadowColor = color;
-    ctx.globalAlpha = .27; ctx.shadowBlur = 18+12*energy; ctx.lineWidth = 7+energy*4; ctx.stroke();
-    ctx.globalAlpha = 1; ctx.shadowBlur = 9+12*energy; ctx.lineWidth = 2.2+energy*1.5; ctx.stroke();
+    ctx.globalAlpha = .27; ctx.shadowBlur = mobileRender ? 0 : 18+12*energy; ctx.lineWidth = 7+energy*4; ctx.stroke();
+    ctx.globalAlpha = 1; ctx.shadowBlur = mobileRender ? 0 : 9+12*energy; ctx.lineWidth = 2.2+energy*1.5; ctx.stroke();
     ctx.shadowBlur = 0; ctx.strokeStyle = "#f5ffff"; ctx.lineWidth = .75+energy*.5; ctx.stroke();
     ctx.setLineDash([]);
-    ctx.strokeStyle = color; ctx.shadowColor = color; ctx.shadowBlur = 4;
+    ctx.strokeStyle = color; ctx.shadowColor = color; ctx.shadowBlur = mobileRender ? 0 : 4;
     ctx.globalAlpha = .8; ctx.lineWidth = 1;
     ctx.beginPath();
     const ticks = Math.min(48,Math.max(2,Math.floor(len/15)));
@@ -1461,7 +1483,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
     }
     ctx.stroke(); ctx.globalAlpha = 1;
     for (const p of [a,b]) {
-      ctx.fillStyle = color; ctx.shadowBlur = 12+energy*8;
+      ctx.fillStyle = color; ctx.shadowBlur = mobileRender ? 0 : 12+energy*8;
       ctx.beginPath(); ctx.arc(p.x,p.y,3.5,0,Math.PI*2); ctx.fill();
       ctx.fillStyle = "#f5ffff"; ctx.shadowBlur = 0;
       ctx.beginPath(); ctx.arc(p.x,p.y,1.5,0,Math.PI*2); ctx.fill();
@@ -1568,3 +1590,4 @@ button:focus-visible, input:focus-visible { outline: 2px solid #00f5ff; outline-
 </script>
 </body>
 </html>
+
